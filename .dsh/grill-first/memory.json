@@ -1,0 +1,12 @@
+{
+  "history": [
+    {
+      "task": "把刚才关于 GitHub 团队使用（拉取、创建自己的分支、提交推送、同步主分支、合并进 main、PR、三线分支顺序）的总结整理成一份 Markdown 文档，保存到 D:\\charging_network。",
+      "requirements": "目标：把刚才的 GitHub 团队使用说明整理成可保存、可分享的 Markdown 文档。\n范围：整理拉取、创建自己的分支、提交推送、同步主分支、本地快进合并与 PR、三条功能分支依次合入主分支、--ff-only 和常用命令；仅新增一份文档，不改设计书、执行手册或代码。\n约束：写入 D:\\charging_network\\GitHub团队使用说明.md；命令使用 PowerShell 代码块，分支名用 feat/core、feat/data、feat/ui 举例，main 以实际默认主分支为准；不编造实际执行结果。\n验收标准：文件存在且可读，包含完整流程、命令解释和常见失败处理，Markdown 标题与代码块格式正确。",
+      "date": "2026-12-27"
+    }
+  ],
+  "project_context": [
+    "目标：把刚才的 GitHub 团队使用说明整理成可保存、可分享的 Markdown 文档。 范围：整理拉取、创建自己的分支、提交推送、同步主分支、本地快进合并与 PR、三条功能分支依次合入主分支、--ff-only 和常用命令；仅新增一份文档，不改设计书、执行手册或代码。 约束：写入 D:\\charging_network\\GitHub团队使用说明.md；命令使用 PowerShell 代码块，分支名用 feat/core、feat/data、feat/ui 举例，main 以实际默认主分支为准；不编造实际执行结果。 验收标准：文件存在且可读，包含完整流程、命令解释和常见失败处理，Markdo"
+  ]
+}
