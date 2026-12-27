@@ -1,0 +1,3 @@
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E rm -f CMakeFiles\SignalSlotLab-02.dir/objects.a
+D:\Qt\Tools\mingw1510_64\bin\ar.exe qc CMakeFiles\SignalSlotLab-02.dir/objects.a @CMakeFiles\SignalSlotLab-02.dir\objects1.rsp
+D:\Qt\Tools\mingw1510_64\bin\g++.exe -g -mwindows -Wl,--whole-archive CMakeFiles\SignalSlotLab-02.dir/objects.a -Wl,--no-whole-archive -o SignalSlotLab-02.exe -Wl,--out-implib,libSignalSlotLab-02.dll.a -Wl,--major-image-version,0,--minor-image-version,0 @CMakeFiles\SignalSlotLab-02.dir\linkLibs.rsp

@@ -1,0 +1,78 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"jsonFile" : "directory-.-Debug-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "ObjectTreeLab",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ObjectTreeLab::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ObjectTreeLab-Debug-8b6c8f5b281e7faf8c66.json",
+					"name" : "ObjectTreeLab",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ObjectTreeLab_autogen::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ObjectTreeLab_autogen-Debug-fc0cf22d0e6ebfb0c59d.json",
+					"name" : "ObjectTreeLab_autogen",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ObjectTreeLab_autogen_timestamp_deps::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ObjectTreeLab_autogen_timestamp_deps-Debug-05c6f850961f3db93864.json",
+					"name" : "ObjectTreeLab_autogen_timestamp_deps",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "D:/TestFilesQt/01-ObjectTreeLab/build/Desktop_Qt_6_11_1_MinGW_64_bit_Debug",
+		"source" : "D:/TestFilesQt/01-ObjectTreeLab"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 7
+	}
+}
