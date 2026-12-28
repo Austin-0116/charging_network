@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS `reservation` (
     KEY `idx_reservation_status_end` (`status`, `end_at`),
     CONSTRAINT `fk_reservation_charger` FOREIGN KEY (`charger_id`) REFERENCES `charger` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT `chk_reservation_range` CHECK (`end_at` > `start_at`),
+    CONSTRAINT `chk_reservation_times_nonnegative` CHECK (`start_at` >= 0 AND `created_at` >= 0),
     CONSTRAINT `chk_reservation_buffer` CHECK (`buffer_minutes` >= 0),
     CONSTRAINT `chk_reservation_plate` CHECK (CHAR_LENGTH(TRIM(`plate`)) > 0),
     CONSTRAINT `chk_reservation_status` CHECK (`status` IN ('Pending', 'CheckedIn', 'Charging', 'Completed', 'Cancelled', 'Expired')),

@@ -7,6 +7,8 @@
 
 > **目录整理注记（2026-12-28）**：后来 `data/` 内做过一次只为分组的移动；本记录里的 `data/include/...`、`data/tests/d1_data_smoke.cpp`、`data/tools/db-smoke`、`data/开发日志.md` 是整理前路径。当前对应路径为 `data/src/include/...`、`data/tests/smoke/d1_data_smoke.cpp`、`data/tests/smoke/db-smoke`、`data/docs/开发日志.md`，旧 `data/test_MySQL` 归档到 `data/archive/test_MySQL`。下面保留当时的验证结果与时间；这次整理没有重跑数据库，也没有改变这些结论。
 
+> **契约对齐修订注记（2026-12-28）**：本次修订为 `data/sql/schema.sql` 的 reservation 增加了 `chk_reservation_times_nonnegative`（`start_at >= 0 AND created_at >= 0`），并为已有库新增 `data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql`；同时修正了 `database_connection.h` 的密码来源注释。下面第 1–4 节的真实数据库结果、约束数量（reservation 7 条 CHECK）和 SQL 文件哈希都是**修订前基线**的历史记录。该迁移随后由用户自行在本地真实库执行并回报成功；助手没有数据库密码，未独立复核输出。详见第 6 节。
+
 ## 1. MySQL 实际执行结果（13:56）
 
 执行环境：MySQL Community Server **8.4.13**，`@@datadir=D:\MySQL\Data\`，库 `charging_network`，MySQL 命令行以 `t06_app@127.0.0.1` 连接，密码经本机密码框只在该次进程中提供。此次操作在文件被团队移动到 `data/sql/` 之前，语句体相同（当时路径 `sql/schema.sql`、`sql/seed.sql`）；见第 2 节的路径注释改动。
@@ -78,3 +80,10 @@
 - 未动 `.memsearch/`、A/C 源码、根 CMake、现有 SQL 语义和已有 tools；未用 `git add -A`。
 
 **本记录结论**：B 线 D1 的 SQL 真实执行、约束验证、`charging_data` 独立构建/自检与临时 core 集成验证均通过；全组 D1 闸门仍需 C 接入根工程，且需在实际密码下补一次新探测 API 的连通性验收。
+
+## 6. 契约对齐修订（2026-12-28）
+
+- 修订文件：`data/sql/schema.sql` 新增命名约束 `chk_reservation_times_nonnegative CHECK (start_at >= 0 AND created_at >= 0)`；新库重新执行 schema 即包含。
+- 已有 reservation 表的库（包括本机 13:56 建好的库）需单独执行一次 `data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql`；迁移命令和预期见运行手册第 4 节。
+- **执行记录与边界**：助手本轮没有可用运行时数据库密码，未连接或修改 MySQL、未执行迁移；**用户随后自行执行迁移脚本并回报成功（2026-12-28）**。助手未取得 mysql 退出码、`SHOW CREATE TABLE` 输出或负例结果，以上仅为用户回报，助手未独立复核；建议用 `SHOW CREATE TABLE reservation` 核对存在 `chk_reservation_times_nonnegative`，并补负例（`start_at = -1` 或 `created_at = -1` 应被 MySQL 拒绝）。
+- `charging_data` 代码未改；本节仅做头文件注释澄清：库 API 不读取密码环境变量，独立手动工具 `db-smoke` 可从 `T06_DB_PASSWORD` 或密码框取得密码。

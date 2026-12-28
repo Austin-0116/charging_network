@@ -14,6 +14,7 @@
 | --- | --- |
 | `data/sql/schema.sql` | 四表 DDL：charger、reservation、fee_line、work_order |
 | `data/sql/seed.sql` | 8 个初始桩，按 `code` 唯一键幂等写入 |
+| `data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql` | 已有 reservation 表的一次性迁移：补 `start_at`、`created_at` 非负 CHECK |
 | `data/src/include/charging_data/database_connection.h` | 连接配置与只读连接探测的公开接口（正式功能库的公开头） |
 | `data/src/database_connection.cpp` | QMYSQL 探测实现：VERSION()、@@datadir、DATABASE() |
 | `data/tests/smoke/d1_data_smoke.cpp` | D1 自动自检：配置默认值/环境覆盖 + QMYSQL 驱动可用（不登录） |
@@ -91,6 +92,11 @@ $mysql = 'D:\MySQL\Server 8.4\bin\mysql.exe'
 ~~~
 
 - `schema.sql` 使用 `CREATE TABLE IF NOT EXISTS`，可以重复执行；它只适合首次建基线，**不会迁移已存在的旧表结构**。需要改结构时另写迁移，先评审，不要删库重来。
+- **已有 reservation 表的本地库需要执行一次迁移**（新库直接执行 schema 已包含该约束，不再执行迁移）：
+  ```powershell
+  & $mysql -h 127.0.0.1 -P 3306 -u t06_app -p --default-character-set=utf8mb4 charging_network --execute "source data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql"
+  ```
+  CMD 写法：`"%MYSQL%" -h 127.0.0.1 -P 3306 -u t06_app -p --default-character-set=utf8mb4 charging_network < data\sql\migrations\2026-12-28_reservation_times_nonnegative.sql`。该 ALTER 只执行一次；若报 Duplicate check constraint name 说明已经迁移过。迁移后 `SHOW CREATE TABLE reservation` 应能看到 `chk_reservation_times_nonnegative`。**执行状态（2026-12-28）**：用户回报已在本地真实库执行成功；助手没有运行时密码，未独立连接或取得 `SHOW CREATE TABLE` 输出。
 - `seed.sql` 按 `uq_charger_code` 判重并做无操作更新；可重复执行，不会产生第 9 个桩，也不会覆盖已有桩的 state/名称/功率。
 - 两个文件都 `SET NAMES utf8mb4`，命令行也传了 `--default-character-set=utf8mb4`；在 CMD 中以退出码 0 为成功。
 
@@ -111,7 +117,7 @@ SELECT code, site_name, site_type, kind, rated_power_w, state FROM charger ORDER
 
 D1 刚导入后的期望：`server_version=8.4.13`、`data_directory=D:\MySQL\Data\`、当前库 `charging_network`；恰好四张表 charger、reservation、fee_line、work_order；charger 共 8 行，Fast=4、Slow=4、Highway=4、Urban=4、Idle=8。`seed.sql` 连续执行两次后 charger 仍应为 8。具体约束核验数据见证据文档。
 
-若还需要核对约束，可查看 `information_schema.table_constraints`，或对四张表分别执行 `SHOW CREATE TABLE`；D1 实测约束数：CHECK 4/7/4/4，外键 3，唯一键 `uq_charger_code`、`uq_fee_line_reservation_line`、`uq_work_order_open_charger`。
+若还需要核对约束，可查看 `information_schema.table_constraints`，或对四张表分别执行 `SHOW CREATE TABLE`；13:56 的 D1 实测约束数是 CHECK 4/7/4/4，外键 3，唯一键 `uq_charger_code`、`uq_fee_line_reservation_line`、`uq_work_order_open_charger`。对齐修订后 reservation 又多了一条 `chk_reservation_times_nonnegative`，用户回报迁移已成功，当前库应核对到 8 条 CHECK；迁移前的旧基线仍是 7 条。
 
 ## 6. 编译并自测 charging_data（独立工程）
 
@@ -163,7 +169,7 @@ if (!info.ok) {
 ~~~
 
 - `fromEnvironment()` 读取 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER`；空值回退默认值，端口只接受 1–65535。默认 host=`127.0.0.1`、port=`3306`、database=`charging_network`、user=`t06_app`。
-- **读取密码这一段被故意排除**：`fromEnvironment()` 不读密码环境变量，`database_connection` 不保存密码。`probeMySqlConnection(config, password)` 只做 `VERSION()`、`@@datadir`、`DATABASE()` 的只读查询，不建表、不写数据。
+- **读取密码这一段被故意排除**：`fromEnvironment()` 不读密码环境变量，`database_connection` 库 API 不读取、不保存密码。`probeMySqlConnection(config, password)` 只做 `VERSION()`、`@@datadir`、`DATABASE()` 的只读查询，不建表、不写数据。仅独立的手动工具 `data/tests/smoke/db-smoke` 为方便提供 `T06_DB_PASSWORD` 环境变量或密码框入口，不进入库 API。
 - 默认连接名 `t06_d1_probe`；若该 Qt 连接名已存在或 `QMYSQL` 未加载会立即失败；调用返回前关闭并 `removeDatabase` 命名连接。
 
 ## 8. 接入根工程（C 的待办）

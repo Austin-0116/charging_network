@@ -5,7 +5,8 @@
 namespace charging::data {
 
 // D1 最小数据层骨架：只保存连接参数并做一次只读连通性探测。
-// 密码永远由调用方在运行时提供，不从环境变量、配置文件或源码中读取。
+// 本库 API 不读取、不保存密码：密码必须由调用方在运行时显式传入 probeMySqlConnection。
+// 仅独立的手动工具 data/tests/smoke/db-smoke 为方便提供 T06_DB_PASSWORD 环境变量或密码框入口。
 struct DatabaseConnectionConfig {
     QString host = QStringLiteral("127.0.0.1");
     int port = 3306;

@@ -1,6 +1,6 @@
 # T06 data 目录说明
 
-> 适用范围：`feat/data` 的数据线目录。本轮整理只做了分组和路径更新，没有改 SQL 语义、数据库内容或业务接口。
+> 适用范围：`feat/data` 的数据线目录。目录整理只做分组和路径更新；2026-12-28 对齐修订另为 reservation 新增时间戳非负 CHECK（已有库的迁移见下），其余 SQL 语义、数据库内容或业务接口未改。
 > 运行步骤见 [docs/db-runbook.md](docs/db-runbook.md)，D1 当时实测记录见 [docs/evidence/day1-db-verification.md](docs/evidence/day1-db-verification.md)。
 
 ## 目录地图
@@ -11,7 +11,9 @@ data/
 ├── README.md                              # 本目录地图
 ├── sql/
 │   ├── schema.sql                         # 正式：四表 DDL
-│   └── seed.sql                           # 正式：8 个初始充电桩
+│   ├── seed.sql                           # 正式：8 个初始充电桩
+│   └── migrations/
+│       └── 2026-12-28_reservation_times_nonnegative.sql  # 已有 reservation 表的 CHECK 迁移
 ├── src/
 │   ├── database_connection.cpp            # 正式：charging_data 的实现
 │   └── include/charging_data/
@@ -35,6 +37,7 @@ data/
 - `src/` 与 `data/CMakeLists.txt` 属于正式功能 `charging_data`。公开头在 `src/include/charging_data/`，`target_include_directories` 的 PUBLIC 目录也已改到 `src/include`；调用方仍写 `#include "charging_data/database_connection.h"`。
 - 当前正式功能只到 B 线 D1：`DatabaseConnectionConfig::fromEnvironment()` 和只读的 `probeMySqlConnection()`。D2 的 DAO、预约事务、回滚和工单堆尚未实现。
 - `sql/` 是正式建库脚本：`schema.sql` 建四表，`seed.sql` 以幂等方式写入 8 个桩。不要把它们当测试夹具或随意重跑。
+- `sql/migrations/2026-12-28_reservation_times_nonnegative.sql`：因 `CREATE TABLE IF NOT EXISTS` 不会改已有表，已建过 reservation 的库需在 `schema.sql` 之后单独执行本迁移一次；新库的 schema 已含该 CHECK。执行前先阅读 [运行手册第 4 节](docs/db-runbook.md)。用户回报已于 2026-12-28 在本机真实库执行成功，助手未持有密码独立复核。
 
 ## 冒烟测试（tests/smoke/）
 
