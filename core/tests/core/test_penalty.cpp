@@ -14,6 +14,19 @@ EnergySlice makeSliceForTest(std::int64_t wh, int rate) {
     return EnergySlice{0, 1, wh, rate, 100, "", "平段"};
 }
 
+// 测试用固定结果计价策略：用于构造 buildBill 的总额溢出、行合计不一致等边界。
+class FixedPricingStrategy final : public PricingStrategy {
+public:
+    explicit FixedPricingStrategy(EnergyCharge charge) : charge_(std::move(charge)) {}
+
+    Result<EnergyCharge> price(const std::vector<EnergySlice> &) const override {
+        return Result<EnergyCharge>::success(charge_);
+    }
+
+private:
+    EnergyCharge charge_;
+};
+
 }  // namespace
 
 void runPenaltyTests() {
@@ -85,6 +98,50 @@ void runPenaltyTests() {
         CHECK_EQ(plainBill->feeLines[2].amountCents.cents(), 0);
         CHECK_EQ(plainBill->totalCents.cents(), 40);
     }
+
+    runner().section("buildBill 错误传播：计价溢出/非法切片/总额溢出均返回 Result，不抛异常");
+    // 计费分子溢出：buildBill 直接返回 Overflow
+    bool threw = false;
+    Result<Bill> overflowBill;
+    try {
+        overflowBill = buildBill(
+            {makeSliceForTest(std::numeric_limits<std::int64_t>::max(), 1)}, noPenalty, pricing);
+    } catch (...) {
+        threw = true;
+    }
+    CHECK_MSG(!threw, "buildBill 遇到计费溢出不得抛出异常");
+    CHECK(!overflowBill.ok());
+    CHECK(overflowBill.error == ErrorCode::Overflow);
+
+    // 非法切片（倍率 99）：原样返回 InvalidInput
+    const EnergySlice illegalSlice{0, 1, 10, 1, 99, "", "平段"};
+    Result<Bill> illegalBill = buildBill({illegalSlice}, noPenalty, pricing);
+    CHECK(!illegalBill.ok());
+    CHECK(illegalBill.error == ErrorCode::InvalidInput);
+
+    // 能源费 + 罚款总额相加溢出：由 buildBill 的 checkedAdd 拦截为 Overflow
+    EnergyCharge hugeCharge;
+    hugeCharge.totalWh = 1;
+    hugeCharge.energyBaseCents = Money(std::numeric_limits<std::int64_t>::max());
+    hugeCharge.energyCents = Money(std::numeric_limits<std::int64_t>::max());
+    hugeCharge.holidayPremiumCents = Money(0);
+    FixedPricingStrategy hugePricing(hugeCharge);
+    PenaltyResult onePenalty{1, Money(1)};
+    Result<Bill> totalOverflow = buildBill({makeSliceForTest(1000, 40)}, onePenalty, hugePricing);
+    CHECK(!totalOverflow.ok());
+    CHECK(totalOverflow.error == ErrorCode::Overflow);
+
+    // 费用行合计与总额不一致：仍按 Overflow 拒绝，不静默返回错账
+    EnergyCharge mismatchCharge;
+    mismatchCharge.totalWh = 1;
+    mismatchCharge.energyBaseCents = Money(20);
+    mismatchCharge.energyCents = Money(10);
+    mismatchCharge.holidayPremiumCents = Money(0);
+    FixedPricingStrategy mismatchPricing(mismatchCharge);
+    Result<Bill> mismatchBill =
+        buildBill({makeSliceForTest(1000, 40)}, noPenalty, mismatchPricing);
+    CHECK(!mismatchBill.ok());
+    CHECK(mismatchBill.error == ErrorCode::Overflow);
 }
 
 }  // namespace test

@@ -3,7 +3,7 @@
 > **状态：已冻结（2026-12-28 D1 三方确认：A 提交、B 确认、C 确认）。** 依据 `T06-充电网6天执行手册.md` §2 / §4-D1、
 > `T06-充电网6天设计书.md` §2–§5、`T06-充电网10天从零学习与实施方案.md` §4.3 / §6.1。
 > 之后任何签名/字段/口径变更须先更新本页「变更记录」并通知另两方。
-> A 负责范围：`src/core/**`、`tests/core/**`；本页只定义契约，不代替 B 的 `sql/schema.sql` 与 C 的根 `CMakeLists.txt`。
+> A 负责范围：`core/src/core/**`、`core/tests/core/**`、`core/docs/**`；本页只定义契约，不代替 B 的 `sql/schema.sql` 与 C 的根 `CMakeLists.txt`。
 
 ## 0. 确认与变更记录
 
@@ -11,6 +11,7 @@
 |---|---|---|
 | 2026-12-28 | D1 接口冻结：四表映射、枚举照 core 原名、`tariff.json` camelCase 键、`DatabaseFailure` 仅 data 映射、`checkIn` 前置、所有用例显式传 `now`；C 确认 `Result::message`、`displayName()`、签到入口、显式 `now`、地图由 `listReservations` 派生 | A 提交，B、C 确认 |
 | 2026-12-28 | 变更 1：`finishAndSettle` 同分钟口径统一——**要求 `now > chargingStartedAt`**，`now <= chargingStartedAt` 由 `validateFinishAndSettle` 直接返回 `InvalidInput`，与 `buildEnergySlices` 的 `finishAt > chargingStartedAt` 一致；同一分钟开始又结束不进入 0 分钟切片计算 | B 发现矛盾并推荐，A 定稿；B 不在 data 层绕开 |
+| 2026-12-28 | 变更 2（评审整改）：A-1 `PricingStrategy::price` 改为返回 `Result<EnergyCharge>`，`buildBill` 检查 `ok()` 并用 `checkedAdd` 汇总总额/费用行，溢出返回 `Overflow`，全链路不抛异常；A-2 补回 `TimeRange::create`；A-3 同步 §5 实际签名（`computeOvertimePenalty`、`buildBill`）、§10 完整源文件清单与测试结果（23 组、305 项断言），并注明 D2–D4 已提前实现、D1 只验收基线；A-4 `validateReservationRecord` 拒绝 `endAt + bufferMinutes` 溢出并返回 `Overflow`，`makeCharger` 拒绝 `ratedPowerW <= 0` | A 依评审整改；同步 B、C 知悉 |
 
 ## 1. 通用口径（三条线一致）
 
@@ -29,7 +30,7 @@
 
 统一入口 `#include "core/core.h"`；纯 C++17，**不链接 Qt**。
 
-- 值对象：`Money{int64_t cents}`（`explicit` 构造、非负、溢出抛异常、全比较运算符）、`TimeRange{startAt,endAt}`（`valid()`、`minutes()`、`create()` 返回 `Result<TimeRange>` 做递增校验）。
+- 值对象：`Money{int64_t cents}`（`explicit` 构造、非负、溢出抛异常、全比较运算符；这是值对象不变量边界，业务链路不依赖捕获它）、`TimeRange{startAt,endAt}`（`valid()`、`minutes()`、`create()` 返回 `Result<TimeRange>` 做递增校验）。
 - 枚举：`ChargerKind{Fast,Slow}`、`SiteType{Highway,Urban}`、`ChargerState`、`ReservationStatus`、`CloseReason`、`FeeKind`、`WorkOrderStatus{Open,Done}`。
 - 配置值对象：`TariffBand`、`HolidayRule`、`TariffConfig`。
 - 业务记录：`ChargerRecord`、`ReservationRecord`、`WorkOrder`（对应四表字段，供 B 映射）。
@@ -38,7 +39,7 @@
 - 中文显示映射：`displayName(...)` 覆盖四态、预约六态、费用三类、关闭原因、桩类型与站点类型。
 - 错误契约：`ErrorCode`、`Error`、`Result<T>`、`Result<void>`、`errorMessage()`、`checkedAdd/checkedMul`。
 
-**异常与 Result 的边界**：值对象不变量被破坏（如 `Money(-1)`、`Money::max + 1`）抛 `std::invalid_argument` / `std::overflow_error`；一切业务规则失败一律返回 `Result<T>`，不向 UI 抛异常。两套机制不混用。
+**异常与 Result 的边界**：值对象不变量被破坏（如 `Money(-1)`、`Money::max + 1`）抛 `std::invalid_argument` / `std::overflow_error`；一切业务规则失败一律返回 `Result<T>`，不向 UI 抛异常。两套机制不混用。`PricingStrategy::price` 也属于业务规则，统一返回 `Result<EnergyCharge>`，**不抛 `std::overflow_error`**；`buildBill` 以 `checkedAdd` 计算总额和费用行合计，溢出返回 `Overflow`。
 
 ## 3. ErrorCode 分类与 C 的中文提示映射
 
@@ -68,20 +69,21 @@ C 用 `Result::message` 直接显示中文，不向用户暴露英文枚举名�
 - `Result<void>::success()` 的 `ok()` 为 `true`；禁止把“无冲突”和“数据库挂掉”都表示成 `false`。
 - 构造方式：`Result<T>::success(v)`、`Result<T>::failure(code, msg?)`、`Result<T>::conflict(reservationId, msg?)`。
 
-## 5. 纯函数签名冻结（core，D1 冻结签名，D2–D4 实现）
+## 5. 纯函数签名冻结（core，D1 冻结契约，D2–D4 已提前实现）
 
-> D1 不交付下列算法实现；此处冻结名称与输入输出，供 B/C 先行对接。
+> D1 只验收基线契约；D2–D4 实现已提前完成并纳入当前分支，下表已同步为实际头文件签名（以 `core/src/core/include/core/*.h` 为准），便于 B/C 直接对接。
 
 | 阶段 | 签名（示意，最终以头文件为准） | 语义 |
 |---|---|---|
-| D2 | `Charger` 抽象基类 + `FastCharger` / `SlowCharger`；`Result<unique_ptr<Charger>> makeCharger(const ChargerRecord&)` | 公共只读属性来自桩记录，额定功率不写死 |
+| D2 | `Charger` 抽象基类 + `FastCharger` / `SlowCharger`；`Result<unique_ptr<Charger>> makeCharger(const ChargerRecord&)` | 公共只读属性来自桩记录，额定功率不写死；`id<=0`、空桩号/站名、`ratedPowerW<=0` 返回 `InvalidInput`（与 schema `rated_power_w > 0` 一致） |
 | D2 | 桩状态机 / 预约状态机迁移校验函数，返回 `Result<void>` | 拒绝非法迁移，无权改状态不产生副作用 |
 | D2 | `ConflictResult findConflict(const vector<Interval>&, const TimeRange& proposed, int proposedBufferMinutes)` | 同桩快照缓冲冲突，返回是否冲突和 `conflictReservationId` |
 | D2 | `ConflictResult findConflictInReservations(const vector<ReservationRecord>&, int64_t chargerId, const TimeRange& proposed, int proposedBufferMinutes)` | 先按桩 + 活跃状态过滤，再调用上式 |
-| D2 | `Result<void> validateReservationRecord(const ReservationRecord&)` | 记录字段契约校验 |
+| D2 | `Result<void> validateReservationRecord(const ReservationRecord&)` | 记录字段契约校验；`endAt + bufferMinutes` 溢出返回 `Overflow`；`findConflict` 内部用饱和加法避免有符号溢出未定义行为 |
 | D2 | `Error validateFinishAndSettle(ChargerState, ReservationStatus, int64_t chargingStartedAt, int64_t now)` | 本单 `Charging` + 桩 `Charging` + **`now > chargingStartedAt`**；`now <= chargingStartedAt` 返回 `InvalidInput`（同分钟不允许，与 `buildEnergySlices` 一致） |
-| D3 | `PricingStrategy::price(const vector<EnergySlice>&) const -> EnergyCharge`；`TimeOfUsePricingStrategy` | 峰谷 + 节假日倍率，整单只舍入一次 |
-| D3 | `PenaltyResult computePenalty(int64_t finishAt, const ReservationRecord&, int graceMinutes, int centsPerMinute, bool faultStop)` | `max(0, finishAt − (endAt+grace)) × centsPerMinute`，故障免罚、不乘假日倍率 |
+| D3 | `Result<EnergyCharge> PricingStrategy::price(const vector<EnergySlice>&) const`；`TimeOfUsePricingStrategy` 直接返回 `computeEnergyCharge()` 结果 | 峰谷 + 节假日倍率，整单只舍入一次；失败（`Overflow` / `InvalidInput`）返回 `Result`，不抛异常 |
+| D3 | `Result<PenaltyResult> computeOvertimePenalty(int64_t finishAt, int64_t endAt, int graceMinutes, int overtimeCentsPerMinute, bool faultTerminated = false)` | `max(0, finishAt − (endAt+grace)) × centsPerMinute`；故障中止 `faultTerminated=true` 免罚、不乘假日倍率 |
+| D3 | `Result<Bill> buildBill(const vector<EnergySlice>&, const PenaltyResult&, const PricingStrategy&)` | 拼固定三行账单并核对行和；计价失败原样向上返回，总额或行合计溢出返回 `Overflow`，不抛异常 |
 | D4 | `WorkOrderHigherPriority` / 堆顶校验 / 活跃哈希索引 | 仅堆顶可完成；同车牌多条活跃单 |
 
 **冲突真值表见 `docs/conflict-truth-table.md`**，为 D2 `findConflict` 的验收依据。
@@ -143,35 +145,60 @@ DDL 由 B 定稿提交 `sql/schema.sql`；本节固定 core 侧字段语义，�
 1. **签到入口（B、C 已确认）**：在四页内解决，不加第五页。签到放在**时段预约页**，选中 `Pending` 预约行后调用 `ChargingService::checkIn(reservationId, now)`，成功后刷新该行与地图，由服务层校验签到条件。前置口径：仅本单 `Pending`、桩 `Idle`、`now ∈ [startAt − checkInLeadMinutes, endAt)`（默认提前 15 分钟）可签到；未到窗口或桩非空闲时用 `Result::message` 显示中文原因。B 按此口径执行，C 按此入口接线。
 2. **业务时间唯一来源（B、C 已确认）**：生产由 `IClock` 读系统时钟，测试用固定/推进时钟，GUI 的 `DemoClock` 只调整演示偏移；UI 不自己判断时间、不改数据库时间。冻结为 **所有用例显式传入 `now` 参数**，service 不自己取系统时间；组合根从 `IClock::now()` 取得并传入。四个页面共用同一个业务时钟，统一使用 `epoch` 分钟；顶部 `−1 / +1 / +30 / 回到现在` 只作用于 `DemoClock` 偏移。
 
-## 10. 给 C 的源文件列表与 CMake 接入（D1 基线）
+## 10. 给 C 的源文件列表与 CMake 接入（当前完整实现：D1 基线 + 提前实现的 D2–D4）
 
-`charging_core` 静态库（纯 C++17，不链 Qt、不链 SQL）：
+> 说明：仓库目录重组后，core 代码位于 `core/src/core`、测试位于 `core/tests/core`。
+> D1 基线只含 `core.h / errors.h / types.h / types.cpp` 与 `test_support.h / main.cpp / test_value_objects.cpp`；
+> 下列清单为当前分支实际文件（**D2–D4 已提前实现，D1 只验收基线部分**）。
 
-```text
-src/core/CMakeLists.txt
-src/core/include/core/core.h
-src/core/include/core/errors.h
-src/core/include/core/types.h
-src/core/src/types.cpp
-```
-
-`core_tests` 控制台测试（注册到 CTest）：
+`charging_core` 静态库（纯 C++17，不链 Qt、不链 SQL），共 11 个头文件（含总入口 `core.h`）+ 9 个 `.cpp`：
 
 ```text
-tests/core/CMakeLists.txt
-tests/core/test_support.h
-tests/core/main.cpp
-tests/core/test_value_objects.cpp
+core/src/core/CMakeLists.txt
+core/src/core/include/core/core.h
+core/src/core/include/core/errors.h
+core/src/core/include/core/types.h
+core/src/core/include/core/charger.h
+core/src/core/include/core/state_machine.h
+core/src/core/include/core/conflict.h
+core/src/core/include/core/time_converter.h
+core/src/core/include/core/pricing.h
+core/src/core/include/core/penalty.h
+core/src/core/include/core/work_order.h
+core/src/core/include/core/active_index.h
+core/src/core/src/types.cpp
+core/src/core/src/charger.cpp
+core/src/core/src/state_machine.cpp
+core/src/core/src/conflict.cpp
+core/src/core/src/time_converter.cpp
+core/src/core/src/pricing.cpp
+core/src/core/src/penalty.cpp
+core/src/core/src/work_order.cpp
+core/src/core/src/active_index.cpp
 ```
 
-根 `CMakeLists.txt`（C 维护）加入：
+`core_tests` 控制台测试（注册到 CTest；7 个 `.cpp`：入口 + 6 组用例，另加 `test_support.h`）：
+
+```text
+core/tests/core/CMakeLists.txt
+core/tests/core/test_support.h
+core/tests/core/main.cpp
+core/tests/core/test_value_objects.cpp
+core/tests/core/test_state_machine.cpp
+core/tests/core/test_conflict.cpp
+core/tests/core/test_pricing.cpp
+core/tests/core/test_penalty.cpp
+core/tests/core/test_work_order.cpp
+```
+
+根 `CMakeLists.txt`（C 维护）按实际目录加入：
 
 ```cmake
-add_subdirectory(src/core)
-add_subdirectory(tests/core)
+add_subdirectory(core/src/core)
+add_subdirectory(core/tests/core)
 ```
 
-`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC include)` 已暴露头文件路径，`charging_data` 链 `charging_core` 即可 `#include "core/core.h"`。D1 自测结果：6 组、82 项断言全部通过，零编译警告。
+`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC include)` 已暴露头文件路径，`charging_data` 链 `charging_core` 即可 `#include "core/core.h"`。当前自测结果：**23 组、305 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
 
 ## 11. 三方确认结果（2026-12-28，已全部确认）
 

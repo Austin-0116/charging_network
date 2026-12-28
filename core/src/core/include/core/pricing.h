@@ -46,17 +46,17 @@ Result<EnergyCharge> computeEnergyCharge(const std::vector<EnergySlice> &slices)
 
 // 策略接口：业务代码只依赖抽象接口，不在 UI 写 if(时段)。
 // 写法对齐 10 天方案 §4.8 与 6 天设计书 §4.2。
+// 失败一律返回 Result，不向调用方抛异常（与 core 全局错误边界一致）。
 class PricingStrategy {
 public:
     virtual ~PricingStrategy() = default;
-    virtual EnergyCharge price(const std::vector<EnergySlice> &slices) const = 0;
+    virtual Result<EnergyCharge> price(const std::vector<EnergySlice> &slices) const = 0;
 };
 
-// 峰谷 + 节假日倍率策略；溢出时 price() 抛 std::overflow_error，
-// 需要显式错误码请调用 computeEnergyCharge()。
+// 峰谷 + 节假日倍率策略：直接返回 computeEnergyCharge() 的结果（含 Overflow / InvalidInput）。
 class TimeOfUsePricingStrategy final : public PricingStrategy {
 public:
-    EnergyCharge price(const std::vector<EnergySlice> &slices) const override;
+    Result<EnergyCharge> price(const std::vector<EnergySlice> &slices) const override;
 };
 
 }  // namespace t06

@@ -24,9 +24,9 @@ SlowCharger::SlowCharger(const ChargerRecord &record)
       ratedPowerW_(record.ratedPowerW) {}
 
 Result<std::unique_ptr<Charger>> makeCharger(const ChargerRecord &record) {
-    if (record.id <= 0 || record.code.empty() || record.siteName.empty() || record.ratedPowerW < 0) {
+    if (record.id <= 0 || record.code.empty() || record.siteName.empty() || record.ratedPowerW <= 0) {
         return Result<std::unique_ptr<Charger>>::failure(
-            ErrorCode::InvalidInput, "充电桩记录非法：id 需为正、桩号/站名不能为空、额定功率不能为负");
+            ErrorCode::InvalidInput, "充电桩记录非法：id 需为正、桩号/站名不能为空、额定功率必须为正");
     }
     if (record.kind == ChargerKind::Fast) {
         return Result<std::unique_ptr<Charger>>::success(std::make_unique<FastCharger>(record));

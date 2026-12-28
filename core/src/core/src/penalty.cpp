@@ -35,8 +35,18 @@ Result<PenaltyResult> computeOvertimePenalty(std::int64_t finishAt,
 Result<Bill> buildBill(const std::vector<EnergySlice> &slices,
                        const PenaltyResult &penalty,
                        const PricingStrategy &pricing) {
-    const EnergyCharge charge = pricing.price(slices);
-    const Money total = charge.energyCents + penalty.penaltyCents;
+    // 计价失败（溢出/非法切片）原样向上返回，不抛异常。
+    const Result<EnergyCharge> chargeResult = pricing.price(slices);
+    if (!chargeResult.ok()) {
+        return Result<Bill>::failure(chargeResult.error, chargeResult.message);
+    }
+    const EnergyCharge &charge = *chargeResult;
+
+    std::int64_t totalCents = 0;
+    if (!checkedAdd(charge.energyCents.cents(), penalty.penaltyCents.cents(), totalCents)) {
+        return Result<Bill>::failure(ErrorCode::Overflow, "账单总额相加溢出");
+    }
+    const Money total(totalCents);
 
     Bill bill;
     bill.energyWh = charge.totalWh;
@@ -53,11 +63,13 @@ Result<Bill> buildBill(const std::vector<EnergySlice> &slices,
     bill.feeLines.push_back(FeeLine{3, FeeKind::OvertimePenalty, "超时罚款",
                                     penalty.penaltyCents});
 
-    Money lineSum{0};
+    std::int64_t lineSumCents = 0;
     for (const FeeLine &line : bill.feeLines) {
-        lineSum = lineSum + line.amountCents;
+        if (!checkedAdd(lineSumCents, line.amountCents.cents(), lineSumCents)) {
+            return Result<Bill>::failure(ErrorCode::Overflow, "费用行合计溢出");
+        }
     }
-    if (!(lineSum == total)) {
+    if (lineSumCents != total.cents()) {
         return Result<Bill>::failure(ErrorCode::Overflow, "费用行合计与账单总额不一致");
     }
     return Result<Bill>::success(std::move(bill));
