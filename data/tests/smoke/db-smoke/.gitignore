@@ -1,0 +1,3 @@
+# Qt Creator / CMake 生成物一律不入库；构建目录由 IDE 或脚本临时生成。
+build/
+.qtcreator/

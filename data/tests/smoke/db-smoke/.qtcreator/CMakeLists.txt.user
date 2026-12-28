@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE QtCreatorProject>
-<!-- Written by QtCreator 21.0.1, 2026-12-28T11:26:18. -->
+<!-- Written by QtCreator 21.0.1, 2026-12-28T18:42:08. -->
 <qtcreator>
  <data>
   <variable>EnvironmentId</variable>
@@ -200,13 +200,19 @@
      <valuelist type="QVariantList" key="Analyzer.Valgrind.SuppressionFiles"/>
      <valuelist type="QVariantList" key="CustomOutputParsers"/>
      <value type="int" key="PE.EnvironmentAspect.Base">2</value>
-     <value type="UnknownType" key="PE.EnvironmentAspect.Changes"></value>
+     <valuemap type="QVariantMap" key="PE.EnvironmentAspect.Changes">
+      <value type="QString" key="File"></value>
+      <value type="bool" key="IsScript">false</value>
+      <valuelist type="QVariantList" key="UserItems">
+       <value type="QString">Path=D:\MySQL\Server 8.4\lib;D:\Qt\6.12.1\mingw_64\bin;D:\charging_network\data\tests\smoke\db-smoke\build\Desktop_Qt_6_12_1_MinGW_64_bit_Debug\charging_data;D:\Qt\6.12.1\mingw_64\lib;D:\Qt\6.12.1\mingw_64\bin;D:\Qt\Tools\mingw1510_64\bin;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files (x86)\NVIDIA Corporation\PhysX\Common;D:\Git\cmd;C:\Program Files (x86)\cloudflared\;D:\NodeJS\;D:\NodeJS\node_global;C:\Program Files\WSL\;D:\MySQL\Server 8.4\bin;C:\Users\AT-austin\.local\bin;C:\Users\AT-austin\AppData\Local\PowerToys\DSCModules\;C:\Users\AT-austin\AppData\Local\Microsoft\WindowsApps;C:\Users\AT-austin\AppData\Roaming\npm;D:\Zed\bin;C:\Users\AT-austin\tools\msys64\ucrt64\bin;D:\Qt\Tools\Ninja</value>
+      </valuelist>
+     </valuemap>
      <value type="bool" key="PE.EnvironmentAspect.PrintOnRun">false</value>
      <value type="QString" key="PerfRecordArgsId">-e cpu-cycles --call-graph fp -F 250</value>
      <value type="QString" key="ProjectExplorer.ProjectConfiguration.DisplayName"></value>
      <value type="QString" key="ProjectExplorer.ProjectConfiguration.Id">CMakeProjectManager.CMakeRunConfiguration.</value>
      <value type="QString" key="ProjectExplorer.RunConfiguration.BuildKey">db_smoke</value>
-     <value type="bool" key="ProjectExplorer.RunConfiguration.Customized">false</value>
+     <value type="bool" key="ProjectExplorer.RunConfiguration.Customized">true</value>
      <value type="QString" key="ProjectExplorer.RunConfiguration.UniqueId"></value>
      <value type="int" key="RunConfiguration.UseCppDebugger">2</value>
      <value type="bool" key="RunConfiguration.UseCppDebuggerAuto">true</value>
@@ -275,13 +281,19 @@
     <valuelist type="QVariantList" key="Analyzer.Valgrind.SuppressionFiles"/>
     <valuelist type="QVariantList" key="CustomOutputParsers"/>
     <value type="int" key="PE.EnvironmentAspect.Base">2</value>
-    <value type="UnknownType" key="PE.EnvironmentAspect.Changes"></value>
+    <valuemap type="QVariantMap" key="PE.EnvironmentAspect.Changes">
+     <value type="QString" key="File"></value>
+     <value type="bool" key="IsScript">false</value>
+     <valuelist type="QVariantList" key="UserItems">
+      <value type="QString">Path=D:\MySQL\Server 8.4\lib;D:\Qt\6.12.1\mingw_64\bin;D:\charging_network\data\tests\smoke\db-smoke\build\Desktop_Qt_6_12_1_MinGW_64_bit_Debug\charging_data;D:\Qt\6.12.1\mingw_64\lib;D:\Qt\6.12.1\mingw_64\bin;D:\Qt\Tools\mingw1510_64\bin;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files (x86)\NVIDIA Corporation\PhysX\Common;D:\Git\cmd;C:\Program Files (x86)\cloudflared\;D:\NodeJS\;D:\NodeJS\node_global;C:\Program Files\WSL\;D:\MySQL\Server 8.4\bin;C:\Users\AT-austin\.local\bin;C:\Users\AT-austin\AppData\Local\PowerToys\DSCModules\;C:\Users\AT-austin\AppData\Local\Microsoft\WindowsApps;C:\Users\AT-austin\AppData\Roaming\npm;D:\Zed\bin;C:\Users\AT-austin\tools\msys64\ucrt64\bin;D:\Qt\Tools\Ninja</value>
+     </valuelist>
+    </valuemap>
     <value type="bool" key="PE.EnvironmentAspect.PrintOnRun">false</value>
     <value type="QString" key="PerfRecordArgsId">-e cpu-cycles --call-graph fp -F 250</value>
     <value type="QString" key="ProjectExplorer.ProjectConfiguration.DisplayName"></value>
     <value type="QString" key="ProjectExplorer.ProjectConfiguration.Id">CMakeProjectManager.CMakeRunConfiguration.</value>
     <value type="QString" key="ProjectExplorer.RunConfiguration.BuildKey">db_smoke</value>
-    <value type="bool" key="ProjectExplorer.RunConfiguration.Customized">false</value>
+    <value type="bool" key="ProjectExplorer.RunConfiguration.Customized">true</value>
     <value type="QString" key="ProjectExplorer.RunConfiguration.UniqueId"></value>
     <value type="int" key="RunConfiguration.UseCppDebugger">2</value>
     <value type="bool" key="RunConfiguration.UseCppDebuggerAuto">true</value>

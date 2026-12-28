@@ -1,0 +1,2 @@
+D:\Qt\Tools\mingw1510_64\bin\ar.exe qc libcharging_data.a CMakeFiles/charging_data.dir/src/database_connection.cpp.obj
+D:\Qt\Tools\mingw1510_64\bin\ranlib.exe libcharging_data.a
