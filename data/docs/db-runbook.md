@@ -2,6 +2,7 @@
 
 > 适用：`feat/data` 的 D1 数据线交付（2026-12-28）。本手册只写可重复的本地操作，不包含任何真实密码。
 > 验证记录见 [`data/docs/evidence/day1-db-verification.md`](evidence/day1-db-verification.md)。
+> 目录导航见 [data/README.md](../README.md)；整理后的当前路径以本手册和该目录地图为准。
 
 ## 1. 本阶段做到哪里
 
@@ -13,19 +14,24 @@
 | --- | --- |
 | `data/sql/schema.sql` | 四表 DDL：charger、reservation、fee_line、work_order |
 | `data/sql/seed.sql` | 8 个初始桩，按 `code` 唯一键幂等写入 |
-| `data/include/charging_data/database_connection.h` | 连接配置与只读连接探测的公开接口 |
+| `data/src/include/charging_data/database_connection.h` | 连接配置与只读连接探测的公开接口（正式功能库的公开头） |
 | `data/src/database_connection.cpp` | QMYSQL 探测实现：VERSION()、@@datadir、DATABASE() |
-| `data/tests/d1_data_smoke.cpp` | D1 独立自检：配置默认值/环境覆盖 + QMYSQL 驱动可用 |
+| `data/tests/smoke/d1_data_smoke.cpp` | D1 自动自检：配置默认值/环境覆盖 + QMYSQL 驱动可用（不登录） |
+| `data/tests/smoke/db-smoke/CMakeLists.txt` | 真实连接 GUI 冒烟的独立工程，目标 `db_smoke` |
+| `data/tests/smoke/db-smoke/main.cpp` | 手动输入密码后真实连接 MySQL，弹窗显示结果；不是自动 CTest |
 | `data/CMakeLists.txt` | `charging_data` 静态库及独立构建时的 D1 smoke |
+| `data/README.md` | data 目录地图：正式功能、冒烟测试、脚本、文档和旧缓存归档 |
 | `data/docs/db-runbook.md` | 本手册 |
 | `data/docs/evidence/day1-db-verification.md` | 真实执行与构建证据、未验证边界 |
+| `data/docs/开发日志.md` | 开发日志；历史条目中的旧路径是当时的路径 |
+| `data/archive/test_MySQL/` | 旧 Qt Creator 生成缓存，无源码、不参与当前构建 |
 
 ## 2. 环境基线
 
 - MySQL Community Server 8.4.13，数据目录 `D:\MySQL\Data`，程序目录 `D:\MySQL\Server 8.4`（不是 `D:\MySQL\bin`）。服务名 `MySQL84`。
 - 项目数据库 `charging_network`（默认字符集 `utf8mb4`），项目账号 `t06_app`（TCP 连接场景还需 `127.0.0.1` 的账号）。
 - Qt 6.12.1 MinGW 64-bit：`D:\Qt\6.12.1\mingw_64`；编译器 g++ 15.1.0：`D:\Qt\Tools\mingw1510_64\bin\g++.exe`；CMake 3.30.5：`D:\Qt\Tools\CMake_64\bin\cmake.exe`；生成器 `MinGW Makefiles`。
-- QMYSQL 插件在 `D:\Qt\6.12.1\mingw_64\plugins\sqldrivers\qsqlmysql.dll`，运行时需要可加载的 `libmysql.dll`（本仓库现有调试构建目录 `data/tools/db-smoke/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/libmysql.dll` 可用于本机验证）。
+- QMYSQL 插件在 `D:\Qt\6.12.1\mingw_64\plugins\sqldrivers\qsqlmysql.dll`，运行时需要可加载的 `libmysql.dll`。随 db-smoke 一起移动的旧调试构建目录 `data/tests/smoke/db-smoke/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/libmysql.dll` 可用于本机 PATH 验证；该 `build/` 内仍是整理前的绝对路径，重建要在空的构建目录重新配置。
 
 先确认服务和客户端：
 
@@ -109,14 +115,14 @@ D1 刚导入后的期望：`server_version=8.4.13`、`data_directory=D:\MySQL\Da
 
 ## 6. 编译并自测 charging_data（独立工程）
 
-以下为与本机实测等价的 PowerShell 命令。构建目录放在仓库外，避免提交生成物；本机本轮验证实际使用的是 `.dsh-tmp/build-charging-data-d1`，完成后已清理。
+以下为与本机实测等价的 PowerShell 命令。构建目录放在仓库外，避免提交生成物；目录整理后的新布局已在 `.dsh-tmp/data-reorg-build-d1` 重新配置、构建并运行本节检查（配置/构建 exit=0，CTest 1/1，9 PASS，smoke exit=0），完成后已清理。
 
 ~~~powershell
 $root = 'D:\charging_network'
 $build = 'D:\charging_network-build\charging_data_d1'
 $qt = 'D:\Qt\6.12.1\mingw_64'
 $mingw = 'D:\Qt\Tools\mingw1510_64\bin'
-$mysqlDllDir = 'D:\charging_network\data\tools\db-smoke\build\Desktop_Qt_6_12_1_MinGW_64_bit_Debug'
+$mysqlDllDir = 'D:\charging_network\data\tests\smoke\db-smoke\build\Desktop_Qt_6_12_1_MinGW_64_bit_Debug'
 $cmake = 'D:\Qt\Tools\CMake_64\bin\cmake.exe'
 $ctest = 'D:\Qt\Tools\CMake_64\bin\ctest.exe'
 $env:PATH = "$build;$qt\bin;$mingw;$mysqlDllDir;" + $env:PATH
@@ -135,7 +141,9 @@ if ($LASTEXITCODE -ne 0) { throw "charging_data build failed" }
 
 期望：配置约数秒、构建 100%；CTest `1/1 Passed`；手动执行 smoke 有 9 个 `[PASS]`（默认配置 4 项、环境覆盖 4 项、QMYSQL 可用 1 项），末行是 `charging_data D1 smoke: PASS (configuration + QMYSQL availability; no database login)`。
 
-**这个 smoke 不登录数据库**：它只检查环境变量配置与 QMYSQL 驱动可加载。真实数据库连通性由已通过的 `tools/db-smoke`/SQL 客户端验证；新的 `probeMySqlConnection()` 仍要在拿到运行时密码后由上层实际调用一次。
+**这个 smoke 不登录数据库**：它只检查环境变量配置与 QMYSQL 驱动可加载。真实数据库连通性由已实连成功的 `data/tests/smoke/db-smoke`（手动 GUI 冒烟，非自动 CTest）或 SQL 客户端验证；新的 `probeMySqlConnection()` 仍要在拿到运行时密码后由上层实际调用一次。
+
+整理后还从新位置 `data/tests/smoke/db-smoke` 独立配置并编译了 `db_smoke.exe`（配置/构建 exit=0，临时构建目录已清理）。这**只做了编译链接检查**，没有自动运行它，也没有登录 MySQL；不要把它记作一次新的真实连接验证。该工程使用 Qt6::Core、Qt6::Sql、Qt6::Widgets，需在空的临时构建目录重新配置，不要复用随目录移动的旧 `build/` 缓存。
 
 `Qt6::Core` 与 `Qt6::Sql` 由 `charging_data` 的 PUBLIC 链接关系自动传给调用方；不引入 Widgets。若路径不同（其他 Qt 安装位置/不同构建目录），只调整上面的路径和 `-DCMAKE_*` 值，生成器仍用 `MinGW Makefiles`。
 
