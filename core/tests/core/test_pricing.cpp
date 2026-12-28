@@ -80,15 +80,20 @@ void runPricingTests() {
     CHECK(computeEnergyCharge({makeSlice(10, 1, 99)}).error == ErrorCode::InvalidInput);
     CHECK(computeEnergyCharge({makeSlice(-1, 1, 100)}).error == ErrorCode::InvalidInput);
 
-    bool threw = false;
-    try {
-        TimeOfUsePricingStrategy strategy;
-        (void)strategy.price({makeSlice(std::numeric_limits<std::int64_t>::max(), 1, 100)});
-    } catch (const std::overflow_error &) {
-        threw = true;
-    }
-    CHECK_MSG(threw, "PricingStrategy::price 溢出必须报错，不能静默吞掉");
-    CHECK(TimeOfUsePricingStrategy{}.price({makeSlice(1000, 40)}).energyCents == Money(40));
+    // 策略接口与 computeEnergyCharge 同口径：失败返回 Result，不抛异常
+    TimeOfUsePricingStrategy strategy;
+    Result<EnergyCharge> overflowPrice =
+        strategy.price({makeSlice(std::numeric_limits<std::int64_t>::max(), 1, 100)});
+    CHECK(!overflowPrice.ok());
+    CHECK(overflowPrice.error == ErrorCode::Overflow);
+    CHECK(overflowPrice.message.find("溢出") != std::string::npos);
+
+    Result<EnergyCharge> invalidPrice = strategy.price({makeSlice(10, 1, 99)});
+    CHECK(!invalidPrice.ok());
+    CHECK(invalidPrice.error == ErrorCode::InvalidInput);
+
+    Result<EnergyCharge> normalPrice = TimeOfUsePricingStrategy{}.price({makeSlice(1000, 40)});
+    CHECK(normalPrice.ok() && normalPrice->energyCents == Money(40));
 
     runner().section("跨峰谷 / 午夜 / 节假日日期切片");
     const TariffConfig config = slicingConfig();
@@ -122,9 +127,13 @@ void runPricingTests() {
             CHECK_EQ(converter.toLocal(slices[2].startAt).dateString(), std::string("2026-10-02"));
         }
         // 节假日倍率只作用于 10-01 的切片，不放大普通日切片
-        const EnergyCharge charge = TimeOfUsePricingStrategy{}.price(slices);
-        CHECK(charge.energyCents > charge.energyBaseCents);
-        CHECK(charge.holidayPremiumCents == charge.energyCents - charge.energyBaseCents);
+        Result<EnergyCharge> chargeResult = TimeOfUsePricingStrategy{}.price(slices);
+        CHECK(chargeResult.ok());
+        if (chargeResult.ok()) {
+            const EnergyCharge &charge = *chargeResult;
+            CHECK(charge.energyCents > charge.energyBaseCents);
+            CHECK(charge.holidayPremiumCents == charge.energyCents - charge.energyBaseCents);
+        }
     }
 
     CHECK(buildEnergySlices(start, start, 120000, config).error == ErrorCode::InvalidInput);

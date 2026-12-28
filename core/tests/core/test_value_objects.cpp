@@ -58,6 +58,20 @@ void runValueObjectTests() {
     CHECK(!TimeRange{-1, 100}.valid());
     CHECK(TimeRange{1430, 1470}.valid());  // 跨午夜合法
 
+    Result<TimeRange> created = TimeRange::create(100, 120);
+    CHECK(created.ok());
+    if (created.ok()) {
+        CHECK_EQ(created->startAt, 100);
+        CHECK_EQ(created->endAt, 120);
+        CHECK_EQ(created->minutes(), 20);
+    }
+    Result<TimeRange> sameMinute = TimeRange::create(100, 100);
+    CHECK(!sameMinute.ok());
+    CHECK(sameMinute.error == ErrorCode::InvalidInput);
+    CHECK(sameMinute.message.find("startAt") != std::string::npos);
+    CHECK(TimeRange::create(120, 100).error == ErrorCode::InvalidInput);
+    CHECK(TimeRange::create(-1, 100).error == ErrorCode::InvalidInput);
+
     std::int64_t out = 0;
     CHECK(checkedAdd(10, 20, out) && out == 30);
     CHECK(!checkedAdd(std::numeric_limits<std::int64_t>::max(), 1, out));
@@ -96,6 +110,9 @@ void runValueObjectTests() {
     ChargerRecord badRecord = fastRecord;
     badRecord.ratedPowerW = -1;
     CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);
+    badRecord = fastRecord;
+    badRecord.ratedPowerW = 0;
+    CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);  // 与 schema rated_power_w > 0 一致
     badRecord = fastRecord;
     badRecord.id = 0;
     CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);

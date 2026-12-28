@@ -1,5 +1,6 @@
 #include "test_support.h"
 
+#include <limits>
 #include <vector>
 
 #include "core/core.h"
@@ -89,6 +90,16 @@ void runConflictTests() {
     records[0] = makeRecord(11, 1, first.startAt, first.endAt, 10, ReservationStatus::Pending);
     records[0].bufferMinutes = -1;
     CHECK(validateReservationRecord(records[0]).error == ErrorCode::InvalidInput);
+
+    // 缓冲占位相加溢出：validateReservationRecord 返回 Overflow；
+    // findConflict 内部用饱和加法，不产生有符号溢出未定义行为。
+    records[0] = makeRecord(11, 1, first.startAt, first.endAt, 10, ReservationStatus::Pending);
+    records[0].endAt = std::numeric_limits<std::int64_t>::max();
+    CHECK(validateReservationRecord(records[0]).error == ErrorCode::Overflow);
+    const std::vector<Interval> saturated{
+        Interval{1, first.startAt, std::numeric_limits<std::int64_t>::max(), 10}};
+    CHECK(findConflict(saturated, TimeRange{at(17, 5), at(18, 0)}, 10).conflict);
+    CHECK(overlapsWithBuffer(saturated[0], TimeRange{at(17, 5), at(18, 0)}, 10));
 }
 
 }  // namespace test

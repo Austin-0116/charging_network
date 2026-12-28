@@ -1,5 +1,7 @@
 #include "core/conflict.h"
 
+#include <limits>
+
 #include "core/state_machine.h"
 
 namespace t06 {
@@ -11,7 +13,12 @@ bool overlaps(const TimeRange &a, const TimeRange &b) {
 bool overlapsWithBuffer(const Interval &existing, const TimeRange &proposed,
                         int proposedBufferMinutes) {
     const TimeRange occupied{existing.startAt, existing.occupiedUntil()};
-    const TimeRange proposedOccupied{proposed.startAt, proposed.endAt + proposedBufferMinutes};
+    // 拟约占用截止时刻同样做饱和加法，避免 endAt + buffer 溢出未定义行为。
+    std::int64_t proposedUntil = 0;
+    if (!checkedAdd(proposed.endAt, proposedBufferMinutes, proposedUntil)) {
+        proposedUntil = std::numeric_limits<std::int64_t>::max();
+    }
+    const TimeRange proposedOccupied{proposed.startAt, proposedUntil};
     return overlaps(occupied, proposedOccupied);
 }
 
@@ -52,6 +59,10 @@ Result<void> validateReservationRecord(const ReservationRecord &record) {
     }
     if (record.bufferMinutes < 0 || record.createdAt < 0) {
         return Result<void>::failure(ErrorCode::InvalidInput, "缓冲快照或创建时刻不能为负");
+    }
+    std::int64_t occupiedUntil = 0;
+    if (!checkedAdd(record.endAt, record.bufferMinutes, occupiedUntil)) {
+        return Result<void>::failure(ErrorCode::Overflow, "预约缓冲占位截止时刻溢出");
     }
     return Result<void>::success();
 }

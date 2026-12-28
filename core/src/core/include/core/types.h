@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <queue>
 #include <stdexcept>
@@ -67,12 +68,21 @@ private:
 };
 
 // 时间区间：左闭右开 [startAt, endAt)，跨天合法。
+// 契约校验只保证时间递增；记录字段可直接聚合初始化，需要校验时用 create()。
 struct TimeRange {
     std::int64_t startAt = 0;
     std::int64_t endAt = 0;
 
+    static Result<TimeRange> create(std::int64_t startAt, std::int64_t endAt) {
+        if (startAt < 0 || startAt >= endAt) {
+            return Result<TimeRange>::failure(ErrorCode::InvalidInput,
+                                              "时间区间必须满足 0 <= startAt < endAt");
+        }
+        return Result<TimeRange>::success(TimeRange{startAt, endAt});
+    }
+
     bool valid() const { return startAt >= 0 && startAt < endAt; }
-    std::int64_t minutes() const { return endAt - startAt; }
+    std::int64_t minutes() const { return valid() ? (endAt - startAt) : 0; }
 };
 
 // -------------------- 枚举（两套状态分开，不混用） --------------------
@@ -185,7 +195,15 @@ struct Interval {
     std::int64_t endAt = 0;
     int bufferMinutes = 0;
 
-    std::int64_t occupiedUntil() const { return endAt + bufferMinutes; }
+    // 占用截止时刻；endAt + bufferMinutes 溢出时饱和到 INT64_MAX（不产生未定义行为）。
+    // 正常预约记录由 validateReservationRecord 提前以 Overflow 拒绝，不走到饱和分支。
+    std::int64_t occupiedUntil() const {
+        std::int64_t out = 0;
+        if (!checkedAdd(endAt, bufferMinutes, out)) {
+            return std::numeric_limits<std::int64_t>::max();
+        }
+        return out;
+    }
 };
 
 struct ConflictResult {

@@ -65,7 +65,7 @@ private:
     int ratedPowerW_;
 };
 
-// 按桩记录构造对应多态对象；非法记录（id<=0、空桩号、负功率）返回 InvalidInput。
+// 按桩记录构造对应多态对象；非法记录（id<=0、空桩号、空站名、额定功率<=0）返回 InvalidInput。
 Result<std::unique_ptr<Charger>> makeCharger(const ChargerRecord &record);
 
 }  // namespace t06

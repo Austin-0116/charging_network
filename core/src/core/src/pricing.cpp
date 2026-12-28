@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <set>
-#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 
@@ -240,12 +239,8 @@ Result<EnergyCharge> computeEnergyCharge(const std::vector<EnergySlice> &slices)
     return Result<EnergyCharge>::success(charge);
 }
 
-EnergyCharge TimeOfUsePricingStrategy::price(const std::vector<EnergySlice> &slices) const {
-    const Result<EnergyCharge> result = computeEnergyCharge(slices);
-    if (!result.ok()) {
-        throw std::overflow_error(result.message);
-    }
-    return *result;
+Result<EnergyCharge> TimeOfUsePricingStrategy::price(const std::vector<EnergySlice> &slices) const {
+    return computeEnergyCharge(slices);
 }
 
 }  // namespace t06
