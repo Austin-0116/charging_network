@@ -19,7 +19,7 @@
 | `data/src/database_connection.cpp` | QMYSQL 探测实现：VERSION()、@@datadir、DATABASE() |
 | `data/tests/smoke/d1_data_smoke.cpp` | D1 自动自检：配置默认值/环境覆盖 + QMYSQL 驱动可用（不登录） |
 | `data/tests/smoke/db-smoke/CMakeLists.txt` | 真实连接 GUI 冒烟的独立工程，目标 `db_smoke` |
-| `data/tests/smoke/db-smoke/main.cpp` | 手动输入密码后真实连接 MySQL，弹窗显示结果；不是自动 CTest |
+| `data/tests/smoke/db-smoke/main.cpp` | 调用 `charging_data::probeMySqlConnection()` 的手动 GUI 验收工具：运行期输入密码后实连 MySQL，弹窗显示 `ok / serverVersion / dataDirectory / currentDatabase`；不是自动 CTest |
 | `data/CMakeLists.txt` | `charging_data` 静态库及独立构建时的 D1 smoke |
 | `data/README.md` | data 目录地图：正式功能、冒烟测试、脚本、文档和旧缓存归档 |
 | `data/docs/db-runbook.md` | 本手册 |
@@ -147,9 +147,9 @@ if ($LASTEXITCODE -ne 0) { throw "charging_data build failed" }
 
 期望：配置约数秒、构建 100%；CTest `1/1 Passed`；手动执行 smoke 有 9 个 `[PASS]`（默认配置 4 项、环境覆盖 4 项、QMYSQL 可用 1 项），末行是 `charging_data D1 smoke: PASS (configuration + QMYSQL availability; no database login)`。
 
-**这个 smoke 不登录数据库**：它只检查环境变量配置与 QMYSQL 驱动可加载。真实数据库连通性由已实连成功的 `data/tests/smoke/db-smoke`（手动 GUI 冒烟，非自动 CTest）或 SQL 客户端验证；新的 `probeMySqlConnection()` 仍要在拿到运行时密码后由上层实际调用一次。
+**这个自动 smoke 不登录数据库**：它只检查环境变量配置与 QMYSQL 驱动可加载。要验收新的 `probeMySqlConnection()`，使用手动 GUI 工具 `data/tests/smoke/db-smoke`（非自动 CTest）：它现在通过 `DatabaseConnectionConfig::fromEnvironment()` 读取配置、通过密码框或 `T06_DB_PASSWORD` 取得密码，并真正调用公开的 `charging_data::probeMySqlConnection(config, password)`；成功后弹窗显示 `ok = true`、`serverVersion`、`dataDirectory`、`currentDatabase`。
 
-整理后还从新位置 `data/tests/smoke/db-smoke` 独立配置并编译了 `db_smoke.exe`（配置/构建 exit=0，临时构建目录已清理）。这**只做了编译链接检查**，没有自动运行它，也没有登录 MySQL；不要把它记作一次新的真实连接验证。该工程使用 Qt6::Core、Qt6::Sql、Qt6::Widgets，需在空的临时构建目录重新配置，不要复用随目录移动的旧 `build/` 缓存。
+手动验收步骤：在空的临时构建目录重新配置 `data/tests/smoke/db-smoke`（它的 CMake 会 `add_subdirectory` 正式的 `charging_data` 并链接库），构建目标 `db_smoke`，运行后输入 `t06_app` 的运行时密码。验收通过时弹窗应显示 `ok = true`、`serverVersion = 8.4.13...`、`dataDirectory = D:\MySQL\Data\`、`currentDatabase = charging_network`；不要把密码写入命令或证据。2026-12-28 16:24 助手已在临时目录编译该工具（exit=0）；约 18:41 用户用 Qt Creator 构建并运行，运行环境 PATH 已补 `D:\MySQL\Server 8.4\lib`（否则 QMYSQL 报 `Driver not loaded`），输入运行时密码后实连成功（详见验证记录第 6 节），本条验收已关闭。该工程使用 Qt6::Core、Qt6::Sql、Qt6::Widgets，不要复用随目录移动的旧 `build/` 缓存。
 
 `Qt6::Core` 与 `Qt6::Sql` 由 `charging_data` 的 PUBLIC 链接关系自动传给调用方；不引入 Widgets。若路径不同（其他 Qt 安装位置/不同构建目录），只调整上面的路径和 `-DCMAKE_*` 值，生成器仍用 `MinGW Makefiles`。
 

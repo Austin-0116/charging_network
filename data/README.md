@@ -44,9 +44,9 @@ data/
 | 位置 | 怎么跑 | 验证什么 | 会不会登录 MySQL |
 | --- | --- | --- | --- |
 | `tests/smoke/d1_data_smoke.cpp` | 由 `data/CMakeLists.txt` 构建，CTest 名称 `charging_data_d1_smoke` | 默认 host/port/db/user、四个 `T06_DB_*` 覆盖、QMYSQL 驱动可用 | 不登录；不能替代真实连接验收 |
-| `tests/smoke/db-smoke/` | 独立 Qt Widgets 工程，目标 `db_smoke`，需手动运行 | 加载 QMYSQL，输入密码后真实连接，查询 `VERSION()`、`@@datadir`、`DATABASE()` 并弹窗显示 | 会；密码来自 `T06_DB_PASSWORD` 或密码框，不写入文件 |
+| `tests/smoke/db-smoke/` | 独立 Qt Widgets 工程，目标 `db_smoke`，需手动运行 | 调用正式 `charging_data::probeMySqlConnection()`，输入密码后真实连接，弹窗显示 `ok / serverVersion / dataDirectory / currentDatabase` | 会；密码来自 `T06_DB_PASSWORD` 或密码框，不写入文件 |
 
-- `db-smoke` 是手动 GUI 冒烟，不是 CTest 自动测试。自动回归只跑 `d1_data_smoke`；独立配置和构建 `db-smoke` 不能证明已经登录过数据库。
+- `db-smoke` 是手动 GUI 验收工具，不是 CTest 自动测试；它已改为通过公开的 `probeMySqlConnection()` 探测，不再自行直接连接 Qt SQL。自动回归只跑 `d1_data_smoke`；独立配置和构建 `db-smoke` 不能证明已经登录过数据库。
 - 构建配置、PATH 和预期输出见 [docs/db-runbook.md 第 6 节](docs/db-runbook.md)。D1 自动 smoke 应看到 9 个 `[PASS]`、CTest `1/1 Passed`，最后一行包含 `no database login`。
 
 ## 文档与归档
