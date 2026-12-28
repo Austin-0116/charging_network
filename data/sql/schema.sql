@@ -1,7 +1,7 @@
 -- T06 充电网项目：MySQL 8.4 表结构（D1 冻结基线）
--- 运行：mysql -h 127.0.0.1 -P 3306 -u t06_app -p --default-character-set=utf8mb4 charging_network < sql/schema.sql
+-- 运行：mysql -h 127.0.0.1 -P 3306 -u t06_app -p --default-character-set=utf8mb4 charging_network < data/sql/schema.sql
 -- 口径：时间为 BIGINT epoch 分钟；金额为 BIGINT 分；表使用 InnoDB / utf8mb4。
--- 本脚本只定义结构，不写入业务数据；初始 8 个桩由 sql/seed.sql 写入。
+-- 本脚本只定义结构，不写入业务数据；初始 8 个桩由 data/sql/seed.sql 写入。
 -- 使用 CREATE TABLE IF NOT EXISTS 保护已有表：本脚本不会删除或改结构。
 
 SET NAMES utf8mb4;
