@@ -169,8 +169,9 @@ Error validateStartCharging(ChargerState chargerState, ReservationStatus status,
 
 Error validateFinishAndSettle(ChargerState chargerState, ReservationStatus status,
                               std::int64_t chargingStartedAt, std::int64_t now) {
-    if (now < 0 || chargingStartedAt < 0 || now < chargingStartedAt) {
-        return Error::fail(ErrorCode::InvalidInput, "停充时刻不能早于开始充电时刻");
+    if (now < 0 || chargingStartedAt < 0 || now <= chargingStartedAt) {
+        return Error::fail(ErrorCode::InvalidInput,
+                           "停充时刻必须晚于开始充电时刻（同一分钟不能开始又结束）");
     }
     if (status != ReservationStatus::Charging) {
         return Error::fail(ErrorCode::IllegalReservationState,

@@ -121,11 +121,14 @@ void runStateMachineTests() {
     CHECK(validateStartCharging(ChargerState::Reserved, ReservationStatus::Pending, range, 1000)
               .error == ErrorCode::IllegalReservationState);
 
-    // finishAndSettle
+    // finishAndSettle：须 now > chargingStartedAt，与 buildEnergySlices 的 start < finish 一致
     CHECK(validateFinishAndSettle(ChargerState::Charging, ReservationStatus::Charging, 1000, 1020)
               .ok());
-    CHECK(validateFinishAndSettle(ChargerState::Charging, ReservationStatus::Charging, 1000, 1000)
+    CHECK(validateFinishAndSettle(ChargerState::Charging, ReservationStatus::Charging, 1000, 1001)
               .ok());
+    // 同一分钟开始又结束：状态校验即拒绝，不进入 buildEnergySlices 的 0 分钟切片
+    CHECK(validateFinishAndSettle(ChargerState::Charging, ReservationStatus::Charging, 1000, 1000)
+              .error == ErrorCode::InvalidInput);
     CHECK(validateFinishAndSettle(ChargerState::Charging, ReservationStatus::Charging, 1000, 999)
               .error == ErrorCode::InvalidInput);
     CHECK(validateFinishAndSettle(ChargerState::Idle, ReservationStatus::Charging, 1000, 1020)

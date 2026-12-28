@@ -72,7 +72,9 @@ Error validateCheckIn(ChargerState chargerState, ReservationStatus status,
 Error validateStartCharging(ChargerState chargerState, ReservationStatus status,
                             const TimeRange &range, std::int64_t now);
 
-// 结束并结算：本单 Charging、桩 Charging、now >= chargingStartedAt。
+// 结束并结算：本单 Charging、桩 Charging、now > chargingStartedAt。
+// 口径与 buildEnergySlices（要求 finishAt > chargingStartedAt）一致：
+// 同一分钟开始又结束视为非法输入（InvalidInput），不进入 0 分钟切片计算。
 Error validateFinishAndSettle(ChargerState chargerState, ReservationStatus status,
                               std::int64_t chargingStartedAt, std::int64_t now);
 
