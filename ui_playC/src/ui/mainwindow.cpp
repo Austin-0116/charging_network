@@ -1,10 +1,12 @@
 #include "mainwindow.h"
-#include "displaytext.h"
+#include "charging_data/database_connection.h"
 #include "pages.h"
 
 #include <QDateTime>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStatusBar>
@@ -36,7 +38,7 @@ MainWindow::MainWindow(bool inMemory, QWidget *parent) : QMainWindow(parent)
 
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addPermanentWidget(new QLabel("时区   上海（UTC+8）", this));
-    showStatus("数据服务尚未接入，当前仅可浏览页面和调整演示时间。");
+    showStatus("预约与计费服务尚未接入，可浏览页面和调整演示时间。");
 }
 
 // 参考 04-LayoutLab-02，控件由父窗口管理，顶部状态不随页面切换而丢失。
@@ -56,9 +58,15 @@ void MainWindow::setupHeader(bool inMemory)
     line->addWidget(new QLabel("智能预约与动态计费", header));
     line->addStretch();
     line->addWidget(new QLabel("配置   config/tariff.json（未加载）", header));
-    auto *mode = new QLabel(inMemory ? "InMemory  ·  离线演示" : "MySQL  ·  未连接", header);
-    mode->setObjectName("mode");
-    line->addWidget(mode);
+    m_mode = new QLabel(inMemory ? "InMemory  ·  离线演示" : "MySQL  ·  未检测", header);
+    m_mode->setObjectName("mode");
+    m_mode->setTextFormat(Qt::PlainText);
+    line->addWidget(m_mode);
+    if (!inMemory) {
+        auto *probe = new QPushButton("检测连接", header);
+        line->addWidget(probe);
+        connect(probe, &QPushButton::clicked, this, &MainWindow::probeDatabase);
+    }
     centralWidget()->layout()->addWidget(header);
 }
 
@@ -107,7 +115,29 @@ void MainWindow::showStatus(const QString &message)
     statusBar()->showMessage(message);
 }
 
-void MainWindow::showError(const QString &action, const QString &code, qint64 conflictId)
+void MainWindow::probeDatabase()
 {
-    showStatus(QString("%1失败：%2").arg(action, DisplayText::error(code, conflictId)));
+    // B 的只读探测结束后会关闭连接。密码只在本次操作中使用。
+    const auto config = charging::data::DatabaseConnectionConfig::fromEnvironment();
+    bool accepted = false;
+    QString password = QInputDialog::getText(
+        this, "检测 MySQL 连接",
+        QString("请输入 %1@%2:%3 的数据库密码").arg(config.userName, config.host).arg(config.port),
+        QLineEdit::Password, {}, &accepted);
+    if (!accepted)
+        return;
+
+    const auto info = charging::data::probeMySqlConnection(config, password);
+    password.clear();
+    if (!info.ok) {
+        m_mode->setText("MySQL  ·  检测失败");
+        // 避免将驱动返回的原始连接信息显示在窗口或写入日志。
+        showStatus(info.errorMessage.contains("未加载 QMYSQL")
+                       ? "未加载 QMYSQL 驱动，请检查 Qt 插件和 MySQL 客户端运行库。"
+                       : "MySQL 检测失败，请检查服务、连接参数和账号权限。");
+        return;
+    }
+    m_mode->setText("MySQL  ·  检测通过");
+    showStatus(QString("MySQL %1，数据库 %2。只读检测已完成，临时连接已关闭。")
+                   .arg(info.serverVersion, info.currentDatabase));
 }

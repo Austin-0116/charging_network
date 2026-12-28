@@ -1,39 +1,17 @@
-# T06 第一天接口确认单 · C 页面与集成
+# T06 第一天 · C 界面与工程集成
 
-**状态为草案，C 已确认，待 B 和三方汇总。** 2026-12-28。以下章节编号对应 A 的清单，供 A 回填完整冻结页。确认的是接入约定，D1 页面尚未调用数据服务。
+**已冻结（2026-12-28）**。三方确认记录见 [核心接口冻结文档 §11](../../core/docs/interface-freeze.md)。以该文档为准，变更由三方同步。本页只记录 C 的接入约定。
 
-## §6 地图的当前预约与下一预约
+## 界面确认项
 
-C 确认从 `listReservations` 的结果派生，复用预约列表查询，不增加独立地图预约接口。按执行手册 D2，服务提供已回收过期记录、按开始时间升序排列的活跃预约。地图使用同一轮刷新结果，按 `chargerId` 分组展示，避免每个桩分别发一次查询。
+- [x] 失败时显示 `Result::message`。发生冲突且消息未包含对应单号时，补充 `conflictReservationId`。枚举统一调用 `t06::displayName()`，例如 `FaultCancel` 为“报障取消”，`Expired` 作为关闭原因为“过期回收”。
+- [x] 地图按 `chargerId` 对 `listReservations` 返回的有序活跃预约分组，派生当前和下一预约，空项显示“暂无”。桩状态取自 `listChargers`，不额外查询每个桩的预约。
+- [x] 在“时段预约”页选中 `Pending` 订单后调用 `checkIn(reservationId, now)`。服务校验签到条件，成功后刷新预约和地图。
+- [x] 四页共用业务时钟。每轮操作只取一次 `now`，以 epoch 分钟显式传入服务。界面按上海时区显示，时间按钮只调整演示偏移。
+- [x] 按 §6 展示 `getBill` 返回的三行费用与分段快照。抢修队列按 `listWorkOrders` 的顺序显示，首条 `Open` 工单为堆顶。
 
-- **当前预约**优先显示 `Charging` 或 `CheckedIn` 的订单，覆盖超时仍在充电和提前签到。没有占桩订单时，显示满足 `startAt <= now < endAt` 的 `Pending` 订单。
-- **下一预约**显示除当前单外最早一条尚未结束的 `Pending` 订单。上一单超时占桩时，已经到开始时间的待签到单仍可列为下一单。
-- 某一项为空时显示“暂无”。查询失败显示服务错误。桩状态始终取 `listChargers` 的返回值，地图不根据预约改桩状态，也不自行判定能否签到。
+## D1 接入范围
 
-## §9-1 签到入口
+从[根工程](../../CMakeLists.txt)接入 `core/src/core`、`core/tests/core`、`data` 和 `ui_playC`。[数据工程](../../data/CMakeLists.txt)提供 `charging_data`，根工程用[现有冒烟测试](../../data/tests/smoke/d1_data_smoke.cpp)注册 `data_tests`。
 
-C 确认在「时段预约」页选中待签到订单后点击「签到」，调用 `checkIn(reservationId, now)`。由服务校验预约为 `Pending`、桩为 `Idle`、业务时间在 `[startAt - checkInLeadMinutes, endAt)` 内。成功后主窗口协调四页刷新。失败保留选中项并提示原因。开始充电仍在「计费明细」页。
-
-## §9-2 业务时间
-
-C 确认显式传入 `now`。四页共用同一业务时钟，每次操作或刷新只取一次 epoch 分钟值，传给该轮要求时间参数的服务方法。服务不再自行取第二份系统时间。界面按 `Asia/Shanghai` 显示，减 1、加 1、加 30 分钟调整演示偏移，回到现在清零。调整后统一刷新，不改数据库时间。
-
-## 中文提示与枚举显示
-
-- 失败原因直接显示 `Result::message`，状态栏可补充操作名称。冲突时如有 `conflictReservationId` 且消息未包含该单号，再补充一次。保留服务返回的具体原因。
-- 桩类型、站场、桩状态、预约状态、关闭原因、费用类型和工单状态均采用 A 的 `displayName()` 中文映射，经数据层公开接口取得。接入后不维护第二套文案。
-- 已核对 `origin/feat/core` 提交 `8204b2c` 中的错误、枚举及签到定义。D1 独立界面仍使用临时映射。联调时注意关闭原因 `FaultCancel` 对应“报障取消”，`Expired` 对应“过期回收”。
-
-## 待 B / C 确认清单
-
-- [ ] B：四表 DDL 字段与 §7 记录类型一致，四表状态和关闭原因字符串取值一致。
-- [ ] B：`config/tariff.json` 键名与 §8 校验一致，`DatabaseFailure` 由 data 统一映射。
-- [ ] B：确认 `checkIn` 前置（§9-1）与显式 `now` 参数（§9-2）。
-- [x] C：中文提示直接使用 `Result::message`，显示映射使用 `displayName()`。确认签到入口与显式传入 `now` 的时钟方案。
-- [x] C：地图“当前/下一预约”由 `listReservations` 派生，已回填本页 §6。
-- [ ] 三方：确认完整接口页后由 A 将状态从「草案」改为「已冻结」，之后变更需同步本页并通知另两方。
-
-## 另待联调确认
-
-- [ ] B 确认工单堆顶标记、账单快照和操作可用性字段。
-- [ ] B 确认由 `src/data/CMakeLists.txt` 提供 `charging_data`（链接 charging_core、Qt Core、Sql），由 `tests/data/CMakeLists.txt` 提供并注册 `data_tests`。A 已有相同结构。
+四页目前提供布局、演示时间和状态提示。默认模式可手动调用数据层的只读连接检测。签到、预约、计费和工单服务尚未接线。

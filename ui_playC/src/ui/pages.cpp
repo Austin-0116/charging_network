@@ -108,17 +108,20 @@ ChargerMapPage::ChargerMapPage(QWidget *parent) : QWidget(parent)
     auto *legend = new QHBoxLayout;
     legend->setSpacing(16);
     legend->addWidget(label("桩状态", "hint"));
-    const QStringList states{"Idle", "Reserved", "Charging", "FaultMaintenance"};
-    for (const QString &key : states) {
-        auto *item = label("●  " + DisplayText::charger(key), key);
-        legend->addWidget(item);
-    }
+    // 样式名只负责着色，文字跟随 core 枚举。
+    auto addState = [legend](t06::ChargerState state, const QString &style) {
+        legend->addWidget(label("●  " + DisplayText::name(state), style));
+    };
+    addState(t06::ChargerState::Idle, "Idle");
+    addState(t06::ChargerState::Reserved, "Reserved");
+    addState(t06::ChargerState::Charging, "Charging");
+    addState(t06::ChargerState::FaultMaintenance, "FaultMaintenance");
     legend->addStretch();
     layout->addLayout(legend);
     auto *stations = new QHBoxLayout;
     stations->setSpacing(18);
-    stationPanel(stations, "高速服务区", ":/highway.png");
-    stationPanel(stations, "城区站点", ":/city.png");
+    stationPanel(stations, DisplayText::name(t06::SiteType::Highway), ":/highway.png");
+    stationPanel(stations, DisplayText::name(t06::SiteType::Urban), ":/city.png");
     layout->addLayout(stations, 1);
 }
 
@@ -157,8 +160,8 @@ BillingPage::BillingPage(QWidget *parent) : QWidget(parent)
                "尚未载入计费明细");
     auto *fees = panel(layout);
     auto *amounts = new QHBoxLayout;
-    const QStringList names{DisplayText::fee("EnergyBase"), DisplayText::fee("HolidayPremium"),
-                            DisplayText::fee("OvertimePenalty"), "合计"};
+    const QStringList names{DisplayText::name(t06::FeeKind::EnergyBase), DisplayText::name(t06::FeeKind::HolidayPremium),
+                            DisplayText::name(t06::FeeKind::OvertimePenalty), "合计"};
     for (const QString &name : names)
         amounts->addWidget(label(name + "    —", "amount"), 1);
     fees->addLayout(amounts);
