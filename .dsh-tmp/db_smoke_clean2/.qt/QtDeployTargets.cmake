@@ -1,6 +1,0 @@
-set(__QT_DEPLOY_TARGETS "charging_data;db_smoke")
-set(__QT_DEPLOY_TARGET_charging_data_FILE "D:/charging_network/.dsh-tmp/db_smoke_clean2/charging_data/libcharging_data.a")
-set(__QT_DEPLOY_TARGET_charging_data_TYPE STATIC_LIBRARY)
-set(__QT_DEPLOY_TARGET_db_smoke_FILE "D:/charging_network/.dsh-tmp/db_smoke_clean2/db_smoke.exe")
-set(__QT_DEPLOY_TARGET_db_smoke_TYPE EXECUTABLE)
-set(__QT_DEPLOY_TARGET_db_smoke_RUNTIME_DLLS "D:/Qt/6.12.1/mingw_64/bin/Qt6Sql.dll;D:/Qt/6.12.1/mingw_64/bin/Qt6Widgets.dll;D:/Qt/6.12.1/mingw_64/bin/Qt6Gui.dll;D:/Qt/6.12.1/mingw_64/bin/Qt6Core.dll")
