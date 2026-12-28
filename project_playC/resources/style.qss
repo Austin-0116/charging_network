@@ -1,0 +1,48 @@
+/* 参照 05-StyleLab，控件按 objectName 设置样式。 */
+QWidget {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    color: #1a3449;
+}
+QMainWindow, QTabWidget::pane { background: #f2f6fa; }
+QWidget#header { background: #122e42; }
+#header QLabel { color: #bdd1de; }
+#header QLabel#brand { color: white; font-size: 23px; font-weight: bold; }
+#header QLabel#mode {
+    color: #ffe0a1; background: #344758;
+    padding: 6px 12px; border-radius: 5px;
+}
+QWidget#clockBar { background: white; border-bottom: 1px solid #e1e8ef; }
+QLabel#businessTime { font-size: 18px; font-weight: bold; }
+QPushButton, QLineEdit, QComboBox {
+    padding: 7px 14px; background: white; border: 1px solid #cad7df;
+    border-radius: 6px; min-height: 19px;
+}
+QPushButton:hover { background: #e5f7f3; color: #006854; border-color: #5dbca7; }
+QPushButton:pressed { background: #c7ede5; }
+QPushButton:disabled, QComboBox:disabled, QLineEdit:disabled {
+    color: #637788; background: #f2f5f8; border-color: #dfe6eb;
+}
+QLineEdit { placeholder-text-color: #637788; }
+QTabWidget::pane { border: 0; border-top: 1px solid #dce4eb; }
+QTabWidget::tab-bar { left: 18px; }
+QTabBar::tab {
+    padding: 13px 25px; margin: 0 4px; color: #536a7a;
+    background: transparent; border-bottom: 3px solid transparent;
+    font-size: 15px;
+}
+QTabBar::tab:selected { color: #006e60; font-weight: bold; border-bottom-color: #079783; }
+QTabBar::tab:hover { background: #e5f4f2; }
+QFrame#panel { background: white; border: 1px solid #dbe5ec; border-radius: 12px; }
+QLabel#title { font-weight: bold; font-size: 23px; }
+QLabel#subtitle, QLabel#empty { font-weight: bold; font-size: 17px; }
+QLabel#hint, QLabel#column { color: #5b7182; }
+QLabel#amount { color: #126f66; font-weight: bold; }
+QWidget#columns { background: #eff5f8; border-radius: 6px; }
+QLabel#Idle { color: #04765f; }
+QLabel#Reserved { color: #a2630b; }
+QLabel#Charging { color: #2868c8; }
+QLabel#FaultMaintenance { color: #b53d47; }
+QStatusBar { padding: 6px 20px; background: white; color: #435d70; border-top: 1px solid #dce4eb; }
+QStatusBar::item { border: 0; }
+QStatusBar QLabel { color: #597181; font-size: 13px; }
