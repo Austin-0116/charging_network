@@ -1,0 +1,132 @@
+Qt 6.12.1 | MinGW 15.1.0 | Ninja 1.12.1
+cmake --fresh -S build/with-core -B build/day1-integration -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
+-- The CXX compiler identification is GNU 15.1.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: D:/Qt/Tools/mingw1510_64/bin/c++.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+-- D1: src/data unavailable, building an empty library
+-- Configuring done (1.5s)
+-- Generating done (0.4s)
+-- Build files have been written to: D:/charging_network/project_playC/build/day1-integration
+cmake --build build/day1-integration -j 5
+[1/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/types.cpp.obj
+[2/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/time_converter.cpp.obj
+[3/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/conflict.cpp.obj
+[4/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/state_machine.cpp.obj
+[5/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/charger.cpp.obj
+[6/31] Building CXX object CMakeFiles/charging_data.dir/empty_data.cpp.obj
+[7/31] Building CXX object CMakeFiles/data_tests.dir/data_tests.cpp.obj
+[8/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/work_order.cpp.obj
+[9/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/penalty.cpp.obj
+[10/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/main.cpp.obj
+[11/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/active_index.cpp.obj
+[12/31] Building CXX object src/core/CMakeFiles/charging_core.dir/src/pricing.cpp.obj
+[13/31] Linking CXX static library src\core\libcharging_core.a
+[14/31] Linking CXX static library libcharging_data.a
+[15/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_state_machine.cpp.obj
+[16/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_conflict.cpp.obj
+[17/31] Automatic MOC and UIC for target charging_ui
+[18/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_value_objects.cpp.obj
+[19/31] Linking CXX executable data_tests.exe
+[20/31] Automatic RCC for resources/resources.qrc
+[21/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_pricing.cpp.obj
+[22/31] Building CXX object CMakeFiles/charging_ui.dir/charging_ui_autogen/mocs_compilation.cpp.obj
+[23/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_penalty.cpp.obj
+[24/31] Building CXX object tests/core/CMakeFiles/core_tests.dir/test_work_order.cpp.obj
+[25/31] Building CXX object CMakeFiles/charging_ui.dir/charging_ui_autogen/3YJK5W5UP7/qrc_resources.cpp.obj
+[26/31] Linking CXX executable tests\core\core_tests.exe
+[27/31] Building CXX object CMakeFiles/charging_ui.dir/src/ui/displaytext.cpp.obj
+[28/31] Building CXX object CMakeFiles/charging_ui.dir/src/ui/mainwindow.cpp.obj
+[29/31] Building CXX object CMakeFiles/charging_ui.dir/src/ui/main.cpp.obj
+[30/31] Building CXX object CMakeFiles/charging_ui.dir/src/ui/pages.cpp.obj
+[31/31] Linking CXX executable charging_ui.exe
+ctest --test-dir build/day1-integration -V
+Internal ctest changing into directory: D:/charging_network/project_playC/build/day1-integration
+UpdateCTestConfiguration  from :D:/charging_network/project_playC/build/day1-integration/DartConfiguration.tcl
+UpdateCTestConfiguration  from :D:/charging_network/project_playC/build/day1-integration/DartConfiguration.tcl
+Test project D:/charging_network/project_playC/build/day1-integration
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: data_tests
+
+1: Test command: D:\charging_network\project_playC\build\day1-integration\data_tests.exe
+1: Working Directory: D:/charging_network/project_playC/build/day1-integration
+1: Test timeout computed to be: 10000000
+1: SKIP: tests/data unavailable
+1/2 Test #1: data_tests .......................***Skipped   0.03 sec
+test 2
+    Start 2: core_tests
+
+2: Test command: D:\charging_network\project_playC\build\day1-integration\tests\core\core_tests.exe
+2: Working Directory: D:/charging_network/project_playC/build/day1-integration/tests/core
+2: Test timeout computed to be: 10000000
+2: t06 charging_core 规则自测开始
+2: 
+2: == 值对象 Money / TimeRange / 安全整数运算 ==
+2: 
+2: == Charger 抽象基类与 FastCharger / SlowCharger ==
+2: 
+2: == ErrorCode / 中文显示映射 ==
+2: 
+2: == 配置校验 validateTariffConfig ==
+2: 
+2: == Asia/Shanghai 本地时间转换 ==
+2: 
+2: == 充电桩状态机显式迁移表 ==
+2: 
+2: == 预约状态机显式迁移表 ==
+2: 
+2: == 惰性过期回收判定 expireDecision ==
+2: 
+2: == 预约入口前置校验 ==
+2: 
+2: == 恒定功率整数电量 computeEnergyWh ==
+2: 
+2: == 基础闭开区间重叠 overlaps ==
+2: 
+2: == 含缓冲冲突检测（buffer 快照） ==
+2: 
+2: == 只比较同桩活跃预约、返回冲突预约 id ==
+2: 
+2: == 设计书 §3.2 三个可核验算例（整单一次舍入） ==
+2: 
+2: == 四舍五入边界与溢出保护 ==
+2: 
+2: == 跨峰谷 / 午夜 / 节假日日期切片 ==
+2: 
+2: == 超时罚款边界（独立于电价与节假日倍率） ==
+2: 
+2: == 固定三行账单与合计对账 ==
+2: 
+2: == 工单优先级计算（报障时快照） ==
+2: 
+2: == 最大堆完整排序：priority DESC, reportedAt ASC, id ASC ==
+2: 
+2: == 只允许完成堆顶、重建顺序一致 ==
+2: 
+2: == 活跃预约哈希索引：同车牌多条活跃单与清理 ==
+2: 
+2: ----------------------------------------
+2: core_tests: 22 组, 277 项断言, 0 项失败
+2/2 Test #2: core_tests .......................   Passed    0.06 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.11 sec
+
+The following tests did not run:
+	  1 - data_tests (Skipped)
