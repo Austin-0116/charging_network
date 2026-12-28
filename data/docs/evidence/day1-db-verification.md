@@ -5,6 +5,8 @@
 - 改动前代码基线：`feat/data` 的 HEAD/origin 为 `efb2c1ac608edc4316a3e48d38b3dc906d76c433`；只读参照的 `origin/feat/core` 为 `8204b2cd1563f58d37b0f0474ea86376ce0d10fa`，`origin/main` 为 `73a3d998786898cd2359b966571245286ff04cdc`。本轮收尾提交位于该基线之后，未推送。
 - 口径：下面只记真实执行或实际构建看到的结果；不记录密码、令牌。日期时间均为 Asia/Shanghai。
 
+> **目录整理注记（2026-12-28）**：后来 `data/` 内做过一次只为分组的移动；本记录里的 `data/include/...`、`data/tests/d1_data_smoke.cpp`、`data/tools/db-smoke`、`data/开发日志.md` 是整理前路径。当前对应路径为 `data/src/include/...`、`data/tests/smoke/d1_data_smoke.cpp`、`data/tests/smoke/db-smoke`、`data/docs/开发日志.md`，旧 `data/test_MySQL` 归档到 `data/archive/test_MySQL`。下面保留当时的验证结果与时间；这次整理没有重跑数据库，也没有改变这些结论。
+
 ## 1. MySQL 实际执行结果（13:56）
 
 执行环境：MySQL Community Server **8.4.13**，`@@datadir=D:\MySQL\Data\`，库 `charging_network`，MySQL 命令行以 `t06_app@127.0.0.1` 连接，密码经本机密码框只在该次进程中提供。此次操作在文件被团队移动到 `data/sql/` 之前，语句体相同（当时路径 `sql/schema.sql`、`sql/seed.sql`）；见第 2 节的路径注释改动。
