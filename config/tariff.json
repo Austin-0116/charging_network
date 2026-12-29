@@ -1,0 +1,17 @@
+{
+  "bands": [
+    { "startMinuteOfDay": 0, "endMinuteOfDay": 420, "rateCentsPerKwh": 30, "name": "谷电" },
+    { "startMinuteOfDay": 420, "endMinuteOfDay": 1380, "rateCentsPerKwh": 90, "name": "峰电" },
+    { "startMinuteOfDay": 1380, "endMinuteOfDay": 1440, "rateCentsPerKwh": 30, "name": "谷电" }
+  ],
+  "holidays": [
+    { "date": "2027-01-01", "percent": 120, "name": "元旦（演示）" },
+    { "date": "2027-02-06", "percent": 120, "name": "春节（演示）" }
+  ],
+  "checkInLeadMinutes": 15,
+  "defaultBufferMinutes": 10,
+  "graceMinutes": 10,
+  "overtimeCentsPerMinute": 5,
+  "highwayPriorityWeight": 10,
+  "vipPriorityWeight": 20
+}

@@ -1,5 +1,6 @@
-# T06 充电网 · B 线 D1 数据库运行手册
+# T06 充电网 · B 线 D1 数据库运行手册（D1 阶段）
 
+> **版本说明（2026-12-29）**：本文保留 D1 阶段（2026-12-28）的建库、seed、账号授权、连接探测与当时记录；其中“根 CMake 不存在”“D2 未实现”和当时的测试数量仅代表 D1 状态。D2 的配置/仓储/预约事务请看 [day2-runbook.md](day2-runbook.md)，真实验收见 [evidence/day2-mysql-verification.md](evidence/day2-mysql-verification.md)。
 > 适用：`feat/data` 的 D1 数据线交付（2026-12-28）。本手册只写可重复的本地操作，不包含任何真实密码。
 > 验证记录见 [`data/docs/evidence/day1-db-verification.md`](evidence/day1-db-verification.md)。
 > 目录导航见 [data/README.md](../README.md)；整理后的当前路径以本手册和该目录地图为准。
@@ -8,7 +9,7 @@
 
 已完成：四张表的 DDL、8 个初始充电桩的可重复导入、`charging_data` 最小库（配置读取 + 只读连接探测）及独立自检。
 
-**尚未包含**：预约冲突查询的 DAO、锁桩建单事务与回滚、工单堆、动态计费、Qt 页面；这些属于 D2 及之后。根 `CMakeLists.txt` 尚未由 C 接入；目前 `charging_data` 可独立构建，已在临时顶层工程中验证可与 A 的 `charging_core` 同一构建树编译。不要把本阶段表述为全组 D1 闸门已通过。
+**D1 当时尚未包含**：预约冲突查询的 DAO、锁桩建单事务与回滚、工单堆、动态计费、Qt 页面；这些属于 D2 及之后。D1 时根 `CMakeLists.txt` 尚未由 C 接入；`charging_data` 当时可独立构建，并已在临时顶层工程中验证可与 A 的 `charging_core` 同一构建树编译。不要把 D1 阶段表述为全组 D1 闸门已通过。
 
 | 文件 | 作用 |
 | --- | --- |
@@ -121,6 +122,8 @@ D1 刚导入后的期望：`server_version=8.4.13`、`data_directory=D:\MySQL\Da
 
 ## 6. 编译并自测 charging_data（独立工程）
 
+> D2 之后独立配置的 CTest 会多出两个 D2 目标（无密码时 MySQL 集成 Skipped），当前构建/验证请以 [day2-runbook.md](day2-runbook.md) 为准；下面保留 D1 当时的独立 smoke 记录与预期。
+
 以下为与本机实测等价的 PowerShell 命令。构建目录放在仓库外，避免提交生成物；目录整理后的新布局已在 `.dsh-tmp/data-reorg-build-d1` 重新配置、构建并运行本节检查（配置/构建 exit=0，CTest 1/1，9 PASS，smoke exit=0），完成后已清理。
 
 ~~~powershell
@@ -172,9 +175,11 @@ if (!info.ok) {
 - **读取密码这一段被故意排除**：`fromEnvironment()` 不读密码环境变量，`database_connection` 库 API 不读取、不保存密码。`probeMySqlConnection(config, password)` 只做 `VERSION()`、`@@datadir`、`DATABASE()` 的只读查询，不建表、不写数据。仅独立的手动工具 `data/tests/smoke/db-smoke` 为方便提供 `T06_DB_PASSWORD` 环境变量或密码框入口，不进入库 API。
 - 默认连接名 `t06_d1_probe`；若该 Qt 连接名已存在或 `QMYSQL` 未加载会立即失败；调用返回前关闭并 `removeDatabase` 命名连接。
 
-## 8. 接入根工程（C 的待办）
+## 8. 接入根工程（D1 时的历史说明）
 
-根 `CMakeLists.txt` 现在不存在（仍由 C 负责）。C 建立根工程时，在找到 Qt6 的 Core/Sql 后写下 `add_subdirectory(data)` 即可得到目标 `charging_data`；根工程需链接 `charging_data` 才能使用 API。作为子目录时 `CMAKE_SOURCE_DIR` 不等于 `data/`，独立 `charging_data_d1_smoke` 不会生成，后续由根测试目标的 `data_tests` 接管。
+当前状态（2026-12-29）：根 `CMakeLists.txt` 已由 C 接入 `core`、`data`、`ui`，`data/CMakeLists.txt` 也注册了 D2 两个测试；当前构建方法以 [day2-runbook.md](day2-runbook.md) 为准。下面保留 D1 时的历史说明：
+
+D1 当时根 `CMakeLists.txt` 尚不存在（由 C 负责）。C 建立根工程时，在找到 Qt6 的 Core/Sql 后写下 `add_subdirectory(data)` 即可得到目标 `charging_data`；根工程需链接 `charging_data` 才能使用 API。作为子目录时 `CMAKE_SOURCE_DIR` 不等于 `data/`，独立 `charging_data_d1_smoke` 不会生成，后续由根测试目标的 `data_tests` 接管。
 
 已在临时顶层工程（只取 `origin/feat/core` 的 `src/core`、`tests/core` 加上本目录）验证：`charging_core`、`charging_data`、`core_tests` 与一个同时调用两边 API 的探针一起编译链接成功，CTest 2/2 通过。临时工程不提交、不代表根工程已经改好。
 
@@ -189,7 +194,7 @@ if (!info.ok) {
 | smoke 最后一项 QMYSQL 不通过 | 先看输出的 Available drivers；把同架构 `libmysql.dll` 所在目录加入 PATH（本节上面的 `$mysqlDllDir`），并确认 Qt 的 `plugins/sqldrivers/qsqlmysql.dll` 存在 |
 | 中文乱码 | 命令行带 `--default-character-set=utf8mb4`，并从仓库根执行脚本 |
 
-## 10. 完成 D1 数据线后下一步
+## 10. 完成 D1 数据线后的交接记录
 
-1. C 把 `data` 接入根 CMake 并在根工程里构建验证；上层用真实密码调用 `probeMySqlConnection()` 查看 `info.ok/serverVersion/dataDirectory/currentDatabase`。
-2. B 在 D2 才实现 `charging_data` 的 DAO 与预约事务脚本（锁桩 → 查冲突 → 建预约/改状态 → 失败整体回滚），本轮未实现、未宣称通过。
+1. D1 时 C 把 `data` 接入根 CMake 并在根工程里构建验证；上层用真实密码调用 `probeMySqlConnection()` 查看 `info.ok/serverVersion/dataDirectory/currentDatabase`。该只读探测已由用户手动 db-smoke 验收。
+2. D2（2026-12-29）已实现 `charging_data` 的费率加载、仓储抽象/InMemory、MySQL 锁桩 `reserve` 事务与回滚；D2 只做 `listChargers` / `listReservations` / `reserve`，真实验收 26/26 PASS。操作见 [day2-runbook.md](day2-runbook.md)，证据见 [day2-mysql-verification.md](evidence/day2-mysql-verification.md)。D3/D4 的签到、充电、结算、取消、故障工单与并发竞争仍留后续。
