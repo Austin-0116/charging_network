@@ -117,6 +117,42 @@ void runValueObjectTests() {
     badRecord.id = 0;
     CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);
 
+    // D2：额定功率与初始状态逐条来自桩记录，不存在写死的固定瓦数
+    ChargerRecord anotherFast = fastRecord;
+    anotherFast.id = 3;
+    anotherFast.code = "HW-F02";
+    anotherFast.ratedPowerW = 60000;
+    anotherFast.state = ChargerState::FaultMaintenance;
+    ChargerRecord anotherSlow = slowRecord;
+    anotherSlow.id = 4;
+    anotherSlow.code = "UR-S02";
+    anotherSlow.ratedPowerW = 11000;
+    ChargerRecord thirdFast = fastRecord;
+    thirdFast.id = 5;
+    thirdFast.ratedPowerW = 240000;
+    Result<std::unique_ptr<Charger>> f2 = makeCharger(anotherFast);
+    Result<std::unique_ptr<Charger>> s2 = makeCharger(anotherSlow);
+    Result<std::unique_ptr<Charger>> f3 = makeCharger(thirdFast);
+    CHECK(f2.ok() && s2.ok() && f3.ok());
+    if (f2.ok() && s2.ok() && f3.ok()) {
+        CHECK((*f2)->kind() == ChargerKind::Fast);
+        CHECK_EQ((*f2)->ratedPowerW(), 60000);
+        CHECK((*s2)->kind() == ChargerKind::Slow);
+        CHECK_EQ((*s2)->ratedPowerW(), 11000);
+        CHECK_EQ((*f3)->ratedPowerW(), 240000);
+        CHECK((*f2)->state() == ChargerState::FaultMaintenance);  // 状态来自记录
+        CHECK((*f2)->code() == std::string("HW-F02"));
+        CHECK((*f2)->siteName() == std::string("京沪高速服务区"));
+        // 同类型桩功率可不同：均已记录值而非类型常量
+        CHECK((*f2)->ratedPowerW() != (*f3)->ratedPowerW());
+    }
+    badRecord = fastRecord;
+    badRecord.code.clear();
+    CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);
+    badRecord = fastRecord;
+    badRecord.siteName.clear();
+    CHECK(makeCharger(badRecord).error == ErrorCode::InvalidInput);
+
     runner().section("ErrorCode / 中文显示映射");
     CHECK(std::string(errorMessage(ErrorCode::Conflict)).find("冲突") != std::string::npos);
     CHECK(std::string(displayName(ChargerState::FaultMaintenance)) == "故障维修");

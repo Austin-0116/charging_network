@@ -171,6 +171,115 @@ void runStateMachineTests() {
     CHECK(computeEnergyWh(std::numeric_limits<int>::max(),
                           std::numeric_limits<std::int64_t>::max() / 2)
               .error == ErrorCode::Overflow);
+
+    runner().section("D2 不变式：仅 Idle 可签到");
+    const TimeRange inWindow{1000, 1060};
+    const ChargerState allChargerStates[] = {
+        ChargerState::Idle, ChargerState::Reserved,
+        ChargerState::Charging, ChargerState::FaultMaintenance};
+    for (ChargerState state : allChargerStates) {
+        const Error e = validateCheckIn(state, ReservationStatus::Pending, inWindow, 1000, 15);
+        if (state == ChargerState::Idle) {
+            CHECK(e.ok());
+        } else {
+            CHECK(e.error == ErrorCode::IllegalChargerState);
+        }
+        // 桩状态机同样只有 Idle + CheckIn 一条路径可进入 Reserved
+        const Result<ChargerState> next = applyChargerEvent(state, ChargerEvent::CheckIn);
+        if (state == ChargerState::Idle) {
+            CHECK(next.ok() && *next == ChargerState::Reserved);
+        } else {
+            CHECK(next.error == ErrorCode::IllegalChargerState);
+        }
+    }
+
+    runner().section("D2 不变式：未来预约不改桩状态");
+    ChargerRecord idleRecord{1, "HW-F01", "京沪高速服务区", SiteType::Highway,
+                             ChargerKind::Fast, 120000, ChargerState::Idle};
+    Result<std::unique_ptr<Charger>> idleCharger = makeCharger(idleRecord);
+    CHECK(idleCharger.ok());
+    if (idleCharger.ok()) {
+        const TimeRange future{2000, 2060};
+        // 预约入口只做合法性校验，不产生副作用；未来预约不把桩改成 Reserved
+        CHECK(validateReserve((*idleCharger)->state(), future, 1000).ok());
+        CHECK((*idleCharger)->state() == ChargerState::Idle);
+        // 已预约/充电中的桩仍可被查询式校验，但同样不改状态
+        CHECK(validateReserve(ChargerState::Reserved, future, 1000).ok());
+        CHECK(validateReserve(ChargerState::Charging, future, 1000).ok());
+        CHECK((*idleCharger)->state() == ChargerState::Idle);
+    }
+    // 创建预约不是状态迁移（由仓储 INSERT），任何状态都不能用 Reserve 事件“改状态”
+    const ReservationStatus allReservationStates[] = {
+        ReservationStatus::Pending, ReservationStatus::CheckedIn,
+        ReservationStatus::Charging, ReservationStatus::Completed,
+        ReservationStatus::Cancelled, ReservationStatus::Expired};
+    for (ReservationStatus status : allReservationStates) {
+        CHECK(!canApplyReservationEvent(status, ReservationEvent::Reserve));
+        CHECK(applyReservationEvent(status, ReservationEvent::Reserve).error ==
+              ErrorCode::IllegalReservationState);
+    }
+    // 穷举全部（桩状态 × 事件）：产出 Reserved 的唯一组合是 Idle + CheckIn
+    const ChargerEvent allChargerEvents[] = {
+        ChargerEvent::CheckIn, ChargerEvent::StartCharging,
+        ChargerEvent::FinishAndSettle, ChargerEvent::ReportFault,
+        ChargerEvent::CompleteRepair};
+    for (ChargerState state : allChargerStates) {
+        for (ChargerEvent event : allChargerEvents) {
+            const Result<ChargerState> next = applyChargerEvent(state, event);
+            if (next.ok() && *next == ChargerState::Reserved) {
+                CHECK(state == ChargerState::Idle && event == ChargerEvent::CheckIn);
+            }
+        }
+    }
+
+    runner().section("D2 不变式：维修桩回空闲只走工单");
+    for (ChargerEvent event : allChargerEvents) {
+        const Result<ChargerState> next =
+            applyChargerEvent(ChargerState::FaultMaintenance, event);
+        if (event == ChargerEvent::CompleteRepair) {
+            CHECK(next.ok() && *next == ChargerState::Idle);
+        } else {
+            CHECK(next.error == ErrorCode::IllegalChargerState);
+        }
+    }
+    // 仅 FaultMaintenance + CompleteRepair 能回到 Idle 于维修路径；且须工单 Open + 堆顶
+    CHECK(validateCompleteRepair(WorkOrderStatus::Open, true,
+                                 ChargerState::FaultMaintenance)
+              .ok());
+    CHECK(validateCompleteRepair(WorkOrderStatus::Done, true,
+                                 ChargerState::FaultMaintenance)
+              .error == ErrorCode::IllegalWorkOrderState);
+    CHECK(validateCompleteRepair(WorkOrderStatus::Open, false,
+                                 ChargerState::FaultMaintenance)
+              .error == ErrorCode::NotTopOfHeap);
+    CHECK(validateCompleteRepair(WorkOrderStatus::Open, true, ChargerState::Idle)
+              .error == ErrorCode::IllegalChargerState);
+
+    runner().section("D2 不变式：无权改状态不产生副作用");
+    if (idleCharger.ok()) {
+        const ChargerState before = (*idleCharger)->state();
+        const Result<ChargerState> denied =
+            applyChargerEvent((*idleCharger)->state(), ChargerEvent::StartCharging);
+        CHECK(denied.error == ErrorCode::IllegalChargerState);
+        CHECK(!denied.value.has_value());
+        CHECK(!denied.message.empty());
+        // 校验失败不调用 setState，桩状态保持原值
+        if (denied.ok()) (*idleCharger)->setState(*denied);
+        CHECK((*idleCharger)->state() == before);
+        CHECK((*idleCharger)->state() == ChargerState::Idle);
+    }
+    // 预约状态迁移失败同样返回错误且不带新状态
+    const Result<ReservationStatus> deniedReservation =
+        applyReservationEvent(ReservationStatus::CheckedIn, ReservationEvent::Cancel);
+    CHECK(deniedReservation.error == ErrorCode::IllegalReservationState);
+    CHECK(!deniedReservation.value.has_value());
+    CHECK(validateCancel(ReservationStatus::CheckedIn).error ==
+          ErrorCode::IllegalReservationState);
+    // 签到被拒（非 Idle 桩 / 不在窗口）时，前置校验返回错误，不产生新状态
+    CHECK(validateCheckIn(ChargerState::Reserved, ReservationStatus::Pending, inWindow, 1000, 15)
+              .error == ErrorCode::IllegalChargerState);
+    CHECK(validateCheckIn(ChargerState::Idle, ReservationStatus::Pending, inWindow, 900, 15)
+              .error == ErrorCode::OutsideCheckInWindow);
 }
 
 }  // namespace test
