@@ -51,7 +51,7 @@ new.startAt < old.endAt + old.bufferMinutes
 
 ## 4. D2 验收结果（2026-12-29，A）
 
-- 真值表 C01–C19 已在 `core/tests/core/test_conflict.cpp` 逐行断言，测试分组名与编号一致（C01–C12、C13–C15、C16–C17、C18、C19）；C14 三个活跃状态、C15 三个终态分别单独断言并校验各自返回 id / 无冲突。
-- 运行命令：`g++ -std=c++17 -Wall -Wextra -pedantic -Werror -Icore/src/core/include core/src/core/src/*.cpp core/tests/core/*.cpp -o core_tests.exe && ./core_tests.exe`
-- 真实输出（节选）：`core_tests: 31 组, 384 项断言, 0 项失败`（含 D2 状态机不变式与 Charger 契约用例，零编译警告；`-O2` 同样全过）。
+- 真值表 C01–C19 已在 `core/tests/test_conflict.cpp` 逐行断言，测试分组名与编号一致（C01–C12、C13–C15、C16–C17、C18、C19）；C14 三个活跃状态、C15 三个终态分别单独断言并校验各自返回 id / 无冲突。
+- 运行命令：`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror -Icore core/*.cpp core/tests/*.cpp -o core_tests.exe && ./core_tests.exe`
+- 真实输出（节选）：`core_tests: 31 组, 384 项断言, 0 项失败`（含 D2 状态机不变式与 Charger 契约用例，零编译警告，退出码 0）。
 - 结论：D1 冻结的冲突口径（同桩、只比较活跃预约、左闭右开、逐条使用记录快照缓冲、返回冲突预约 id）与实现一致，D2 冲突纯函数及状态机可通过验收。
