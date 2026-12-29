@@ -7,6 +7,8 @@
 
 > **目录整理注记（2026-12-28）**：后来 `data/` 内做过一次只为分组的移动；本记录里的 `data/include/...`、`data/tests/d1_data_smoke.cpp`、`data/tools/db-smoke`、`data/开发日志.md` 是整理前路径。当前对应路径为 `data/src/include/...`、`data/tests/smoke/d1_data_smoke.cpp`、`data/tests/smoke/db-smoke`、`data/docs/开发日志.md`，旧 `data/test_MySQL` 归档到 `data/archive/test_MySQL`。下面保留当时的验证结果与时间；这次整理没有重跑数据库，也没有改变这些结论。
 
+> **契约对齐修订注记（2026-12-28）**：本次修订为 `data/sql/schema.sql` 的 reservation 增加了 `chk_reservation_times_nonnegative`（`start_at >= 0 AND created_at >= 0`），并为已有库新增 `data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql`；同时修正了 `database_connection.h` 的密码来源注释。下面第 1–4 节的真实数据库结果、约束数量（reservation 7 条 CHECK）和 SQL 文件哈希都是**修订前基线**的历史记录。该迁移随后由用户自行在本地真实库执行并回报成功；助手没有数据库密码，未独立复核输出。详见第 6 节。
+
 ## 1. MySQL 实际执行结果（13:56）
 
 执行环境：MySQL Community Server **8.4.13**，`@@datadir=D:\MySQL\Data\`，库 `charging_network`，MySQL 命令行以 `t06_app@127.0.0.1` 连接，密码经本机密码框只在该次进程中提供。此次操作在文件被团队移动到 `data/sql/` 之前，语句体相同（当时路径 `sql/schema.sql`、`sql/seed.sql`）；见第 2 节的路径注释改动。
@@ -73,8 +75,17 @@
 
 ## 5. 尚未验证 / 不做的事
 
-- 未用新的 `probeMySqlConnection(config, password)` 对真实 MySQL 执行一次成功 login：本轮自动会话没有可用密码，只做了上述编译、链接、驱动自检。拿到运行时密码后由上层调用并检查 `info.ok/serverVersion/dataDirectory/currentDatabase`；在此之前不宣称“charging_data 已完成真实 DB 连通”。
+- ~~未用新的 `probeMySqlConnection(config, password)` 对真实 MySQL 执行一次成功 login~~ **已关闭（2026-12-28 约 18:41，见第 6 节）**：用户用更新后的手动 `db_smoke` 在运行环境补齐 `libmysql.dll` PATH 后，输入 `t06_app` 运行时密码实连成功并回报“已连通”。
 - 未做全组 D1 的根工程集成、UI 页面联通或 D2 的 DAO/预约事务/回滚/工单堆；`charging_data` 当前只有配置与只读探测。
 - 未动 `.memsearch/`、A/C 源码、根 CMake、现有 SQL 语义和已有 tools；未用 `git add -A`。
 
-**本记录结论**：B 线 D1 的 SQL 真实执行、约束验证、`charging_data` 独立构建/自检与临时 core 集成验证均通过；全组 D1 闸门仍需 C 接入根工程，且需在实际密码下补一次新探测 API 的连通性验收。
+**本记录结论**：B 线 D1 的 SQL 真实执行、约束验证、`charging_data` 独立构建/自检、临时 core 集成验证与新 `probeMySqlConnection()` 真实登录验收均通过（后者为用户回报，助手未查看弹窗文本、未接触密码）；全组 D1 闸门仍需 C 接入根工程。
+
+## 6. 契约对齐修订（2026-12-28）
+
+- 修订文件：`data/sql/schema.sql` 新增命名约束 `chk_reservation_times_nonnegative CHECK (start_at >= 0 AND created_at >= 0)`；新库重新执行 schema 即包含。
+- 已有 reservation 表的库（包括本机 13:56 建好的库）需单独执行一次 `data/sql/migrations/2026-12-28_reservation_times_nonnegative.sql`；迁移命令和预期见运行手册第 4 节。
+- **执行记录与边界**：助手本轮没有可用运行时数据库密码，未连接或修改 MySQL、未执行迁移；**用户随后自行执行迁移脚本并回报成功（2026-12-28）**。助手未取得 mysql 退出码、`SHOW CREATE TABLE` 输出或负例结果，以上仅为用户回报，助手未独立复核；建议用 `SHOW CREATE TABLE reservation` 核对存在 `chk_reservation_times_nonnegative`，并补负例（`start_at = -1` 或 `created_at = -1` 应被 MySQL 拒绝）。
+- `charging_data` 代码未改；本节仅做头文件注释澄清：库 API 不读取密码环境变量，独立手动工具 `db-smoke` 可从 `T06_DB_PASSWORD` 或密码框取得密码。
+- **新 probe API 真实登录验收（2026-12-28 约 18:41）**：首次运行报 `Driver not loaded`，根因是运行环境 PATH 缺 `libmysql.dll`；补 PATH 后用户在 Qt Creator 构建并运行 `db_smoke`，密码框输入 `t06_app` 运行时密码，看到成功弹窗并回报“已连通”。助手未直接查看弹窗文本、未接触密码，成功判定以用户确认为准。至此本文件第 5 节“新 probe API 真实登录”待验收项关闭；`data/tests/smoke/db-smoke/build/` 的 67 个旧缓存文件随本次提交从版本库移除。
+- **新 probe API 的手动验收工具已更新（2026-12-28 16:24）**：`data/tests/smoke/db-smoke/main.cpp` 改为调用公开的 `charging_data::probeMySqlConnection(config, password)`，不再自行直接使用 `QSqlDatabase`；CMake 通过 `add_subdirectory` 链接正式 `charging_data` 静态库。助手用 Qt 6.12.1 MinGW、g++ 15.1.0、CMake 3.30.5、MinGW Makefiles 在临时目录重新配置并构建 `db_smoke.exe`，配置/构建 exit=0，编译无警告，临时目录已清理。随后于 2026-12-28 约 18:37–18:41 完成真实登录验收：用户在 Qt Creator 构建并运行该工具（运行环境 PATH 已补 `D:\MySQL\Server 8.4\lib` 与 `D:\Qt\6.12.1\mingw_64\bin` 以加载 QMYSQL 依赖的 `libmysql.dll`），密码框输入运行时密码后看到成功弹窗并回报“已连通”。助手未直接查看弹窗文本、未记录密码；详见本节末条与第 5 节的关闭说明。

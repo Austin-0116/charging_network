@@ -1,6 +1,6 @@
 # T06 data 目录说明
 
-> 适用范围：`feat/data` 的数据线目录。本轮整理只做了分组和路径更新，没有改 SQL 语义、数据库内容或业务接口。
+> 适用范围：`feat/data` 的数据线目录。目录整理只做分组和路径更新；2026-12-28 对齐修订另为 reservation 新增时间戳非负 CHECK（已有库的迁移见下），其余 SQL 语义、数据库内容或业务接口未改。
 > 运行步骤见 [docs/db-runbook.md](docs/db-runbook.md)，D1 当时实测记录见 [docs/evidence/day1-db-verification.md](docs/evidence/day1-db-verification.md)。
 
 ## 目录地图
@@ -11,7 +11,9 @@ data/
 ├── README.md                              # 本目录地图
 ├── sql/
 │   ├── schema.sql                         # 正式：四表 DDL
-│   └── seed.sql                           # 正式：8 个初始充电桩
+│   ├── seed.sql                           # 正式：8 个初始充电桩
+│   └── migrations/
+│       └── 2026-12-28_reservation_times_nonnegative.sql  # 已有 reservation 表的 CHECK 迁移
 ├── src/
 │   ├── database_connection.cpp            # 正式：charging_data 的实现
 │   └── include/charging_data/
@@ -35,15 +37,16 @@ data/
 - `src/` 与 `data/CMakeLists.txt` 属于正式功能 `charging_data`。公开头在 `src/include/charging_data/`，`target_include_directories` 的 PUBLIC 目录也已改到 `src/include`；调用方仍写 `#include "charging_data/database_connection.h"`。
 - 当前正式功能只到 B 线 D1：`DatabaseConnectionConfig::fromEnvironment()` 和只读的 `probeMySqlConnection()`。D2 的 DAO、预约事务、回滚和工单堆尚未实现。
 - `sql/` 是正式建库脚本：`schema.sql` 建四表，`seed.sql` 以幂等方式写入 8 个桩。不要把它们当测试夹具或随意重跑。
+- `sql/migrations/2026-12-28_reservation_times_nonnegative.sql`：因 `CREATE TABLE IF NOT EXISTS` 不会改已有表，已建过 reservation 的库需在 `schema.sql` 之后单独执行本迁移一次；新库的 schema 已含该 CHECK。执行前先阅读 [运行手册第 4 节](docs/db-runbook.md)。用户回报已于 2026-12-28 在本机真实库执行成功，助手未持有密码独立复核。
 
 ## 冒烟测试（tests/smoke/）
 
 | 位置 | 怎么跑 | 验证什么 | 会不会登录 MySQL |
 | --- | --- | --- | --- |
 | `tests/smoke/d1_data_smoke.cpp` | 由 `data/CMakeLists.txt` 构建，CTest 名称 `charging_data_d1_smoke` | 默认 host/port/db/user、四个 `T06_DB_*` 覆盖、QMYSQL 驱动可用 | 不登录；不能替代真实连接验收 |
-| `tests/smoke/db-smoke/` | 独立 Qt Widgets 工程，目标 `db_smoke`，需手动运行 | 加载 QMYSQL，输入密码后真实连接，查询 `VERSION()`、`@@datadir`、`DATABASE()` 并弹窗显示 | 会；密码来自 `T06_DB_PASSWORD` 或密码框，不写入文件 |
+| `tests/smoke/db-smoke/` | 独立 Qt Widgets 工程，目标 `db_smoke`，需手动运行 | 调用正式 `charging_data::probeMySqlConnection()`，输入密码后真实连接，弹窗显示 `ok / serverVersion / dataDirectory / currentDatabase` | 会；密码来自 `T06_DB_PASSWORD` 或密码框，不写入文件 |
 
-- `db-smoke` 是手动 GUI 冒烟，不是 CTest 自动测试。自动回归只跑 `d1_data_smoke`；独立配置和构建 `db-smoke` 不能证明已经登录过数据库。
+- `db-smoke` 是手动 GUI 验收工具，不是 CTest 自动测试；它已改为通过公开的 `probeMySqlConnection()` 探测，不再自行直接连接 Qt SQL。自动回归只跑 `d1_data_smoke`；独立配置和构建 `db-smoke` 不能证明已经登录过数据库。
 - 构建配置、PATH 和预期输出见 [docs/db-runbook.md 第 6 节](docs/db-runbook.md)。D1 自动 smoke 应看到 9 个 `[PASS]`、CTest `1/1 Passed`，最后一行包含 `no database login`。
 
 ## 文档与归档

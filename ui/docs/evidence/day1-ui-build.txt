@@ -1,0 +1,68 @@
+Branch: feat/ui
+Source commit: e09520a276d1f52ff4baff0abc1c5e16c0e82ae7
+Base main: a15062791121d0a59e767b32d68ea022c9a9e09a
+Root: D:\charging_network
+QT_PLUGIN_PATH: build/local-qt
+
+> cmake --version
+cmake version 3.30.5
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+Exit code: 0
+
+> ninja --version
+1.12.1
+Exit code: 0
+
+> cmake -S . -B build/day1-final -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
+-- The CXX compiler identification is GNU 15.1.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: D:/Qt/Tools/mingw1510_64/bin/c++.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR)
+-- Configuring done (3.0s)
+-- Generating done (0.5s)
+-- Build files have been written to: D:/charging_network/build/day1-final
+Exit code: 0
+
+> cmake --build build/day1-final -j 6
+[1/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/types.cpp.obj
+[2/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/time_converter.cpp.obj
+[3/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/conflict.cpp.obj
+[4/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/state_machine.cpp.obj
+[5/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/charger.cpp.obj
+[6/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/penalty.cpp.obj
+[7/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/work_order.cpp.obj
+[8/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/pricing.cpp.obj
+[9/31] Building CXX object core/src/core/CMakeFiles/charging_core.dir/src/active_index.cpp.obj
+[10/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/main.cpp.obj
+[11/31] Linking CXX static library core\src\core\libcharging_core.a
+[12/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_state_machine.cpp.obj
+[13/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_value_objects.cpp.obj
+[14/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_conflict.cpp.obj
+[15/31] Building CXX object data/CMakeFiles/charging_data.dir/src/database_connection.cpp.obj
+[16/31] Linking CXX static library data\libcharging_data.a
+[17/31] Building CXX object CMakeFiles/data_tests.dir/data/tests/smoke/d1_data_smoke.cpp.obj
+[18/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_pricing.cpp.obj
+[19/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_penalty.cpp.obj
+[20/31] Automatic MOC and UIC for target charging_ui
+[21/31] Linking CXX executable data_tests.exe
+[22/31] Building CXX object core/tests/core/CMakeFiles/core_tests.dir/test_work_order.cpp.obj
+[23/31] Automatic RCC for resources/resources.qrc
+[24/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/charging_ui_autogen/mocs_compilation.cpp.obj
+[25/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/charging_ui_autogen/3YJK5W5UP7/qrc_resources.cpp.obj
+[26/31] Linking CXX executable core\tests\core\core_tests.exe
+[27/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/src/ui/displaytext.cpp.obj
+[28/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/src/ui/mainwindow.cpp.obj
+[29/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/src/ui/main.cpp.obj
+[30/31] Building CXX object ui_playC/CMakeFiles/charging_ui.dir/src/ui/pages.cpp.obj
+[31/31] Linking CXX executable charging_ui.exe
+Exit code: 0
