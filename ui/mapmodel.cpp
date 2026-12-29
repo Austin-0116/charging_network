@@ -2,6 +2,16 @@
 #include <limits>
 #include <unordered_map>
 
+t06::ChargerState ChargerCard::displayState() const
+{
+    using namespace t06;
+    // reserve 不改变桩状态。只有当前时段的预约占用地图名额，未来预约不占用。
+    if (charger.state != ChargerState::Idle || !current)
+        return charger.state;
+    return current->status == ReservationStatus::Charging
+        ? ChargerState::Charging : ChargerState::Reserved;
+}
+
 MapResult buildMap(const std::vector<t06::ChargerRecord> &chargers,
                    const std::vector<t06::ReservationRecord> &reservations,
                    std::int64_t now)

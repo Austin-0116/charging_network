@@ -5,11 +5,13 @@
 #include <optional>
 #include <vector>
 
-// 一次刷新生成一份展示快照。状态和功率只取自桩记录。
+// 保留服务返回的原始桩记录，卡片和分区统计共用地图显示状态。
 struct ChargerCard {
     t06::ChargerRecord charger;
     std::optional<t06::ReservationRecord> current;
     std::optional<t06::ReservationRecord> next;
+
+    t06::ChargerState displayState() const;
 };
 
 using MapResult = t06::Result<std::vector<ChargerCard>>;
