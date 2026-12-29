@@ -57,21 +57,54 @@ void testModel()
     };
     const auto map = loadMap(service, 100);
     CHECK(map.ok() && !map->at(0).current && id(map->at(0).next) == 3);
+    CHECK(map->at(0).displayState() == ChargerState::Idle);
     CHECK(id(map->at(1).current) == 5 && !map->at(1).next);
+    CHECK(map->at(1).displayState() == ChargerState::Reserved);
     CHECK(id(map->at(2).current) == 6 && id(map->at(2).next) == 7);
+    CHECK(map->at(2).displayState() == ChargerState::Charging);
     CHECK(!map->at(3).current && !map->at(3).next);
     const auto later = loadMap(service, 110);
     CHECK(later.ok() && id(later->at(0).current) == 3 && id(later->at(0).next) == 4);
     CHECK(later->at(0).charger.state == ChargerState::Idle);
+    CHECK(later->at(0).displayState() == ChargerState::Reserved);
     const auto ended = loadMap(service, 120);
     CHECK(ended.ok() && !ended->at(1).current);
+    CHECK(ended->at(0).displayState() == ChargerState::Idle && id(ended->at(0).next) == 4);
+    auto occupied = later->at(0);
+    for (auto state : {ChargerState::Charging, ChargerState::FaultMaintenance}) {
+        occupied.charger.state = state;
+        CHECK(occupied.displayState() == state);
+    }
     CHECK(DisplayText::reservationTime(order(10, 1, 950, 980, State::Pending), 900)
               == "#10  23:50–01/02 00:20");
+}
+
+void testPendingReservation()
+{
+    using namespace charging::data;
+    using t06::ChargerState;
+    InMemoryUnitOfWork store;
+    ChargingService service(store, {});
+    const auto reserved = service.reserve(1, "UI-D2", 110, 140, 100);
+    CHECK(reserved.ok());
+    for (int now : {109, 110, 139, 140}) {
+        const auto map = loadMap(service, now);
+        CHECK(map.ok());
+        const auto &card = map->at(0);
+        CHECK(card.charger.state == ChargerState::Idle);
+        if (now == 110 || now == 139) {
+            CHECK(card.current && card.current->id == *reserved);
+            CHECK(card.displayState() == ChargerState::Reserved);
+        } else {
+            CHECK(!card.current && card.displayState() == ChargerState::Idle);
+        }
+    }
 }
 
 void testWindow()
 {
     testModel();
+    testPendingReservation();
     QWidget *window = nullptr;
     for (auto *widget : QApplication::topLevelWidgets()) {
         if (widget->findChild<ChargerMapPage *>())
@@ -116,12 +149,30 @@ void testWindow()
             }
             CHECK(false);
         };
+        auto hasState = [page](const QString &code, const QString &state) {
+            for (auto *item : page->findChildren<QLabel *>("chargerCode")) {
+                if (item->text() == code)
+                    return item->parentWidget()->findChild<QLabel *>(state) != nullptr;
+            }
+            return false;
+        };
         CHECK(slotFor("#103 ").startsWith("下一预约"));
+        CHECK(hasState("GF-S01", "Idle") && count("空闲 3 / 4") == 1);
         adjust("+30 分钟");
         CHECK(slotFor("#103 ").startsWith("当前预约"));
         CHECK(slotFor("#101 ").startsWith("当前预约"));
+        CHECK(hasState("GF-S01", "Reserved"));
+        CHECK(count("已预约") == 2 && count("空闲 2 / 4") == 2);
+        refresh->click();
+        CHECK(hasState("GF-S01", "Reserved") && count("空闲 2 / 4") == 2);
+        const auto pendingImage = qApp->arguments().indexOf("--pending-snapshot");
+        if (pendingImage > 0) {
+            QApplication::processEvents();
+            CHECK(window->grab().save(qApp->arguments().value(pendingImage + 1)));
+        }
         adjust("回到现在");
         CHECK(slotFor("#103 ").startsWith("下一预约"));
+        CHECK(hasState("GF-S01", "Idle") && count("空闲 3 / 4") == 1);
     }
     tabs->setCurrentIndex(1);
     tabs->setCurrentIndex(0);

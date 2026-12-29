@@ -114,7 +114,8 @@ QWidget *chargerCard(const ChargerCard &card, std::int64_t now)
     auto *head = new QHBoxLayout;
     head->addWidget(label(QString::fromStdString(c.code), "chargerCode"));
     head->addStretch();
-    head->addWidget(label("●  " + DisplayText::name(c.state), stateStyle(c.state)));
+    const auto state = card.displayState();
+    head->addWidget(label("●  " + DisplayText::name(state), stateStyle(state)));
     box->addLayout(head);
     box->addWidget(label(QString::fromStdString(c.siteName), "hint"));
     const auto power = QString::number(c.ratedPowerW / 1000.0, 'g', 10);
@@ -161,7 +162,7 @@ void addZone(QVBoxLayout *layout, t06::SiteType site, const std::vector<ChargerC
     for (const auto &card : cards) {
         if (card.charger.siteType != site)
             continue;
-        if (card.charger.state == t06::ChargerState::Idle)
+        if (card.displayState() == t06::ChargerState::Idle)
             ++idle;
         grid->addWidget(chargerCard(card, now), count / 4, count % 4);
         ++count;
