@@ -1,0 +1,23 @@
+1/5 Testing: data_tests
+Test Passed.
+2/5 Testing: core_tests
+core_tests: 31 组, 384 项断言, 0 项失败
+Test Passed.
+3/5 Testing: charging_data_d2_unit_tests
+charging_data D2 tests: PASS (99 checks)
+Test Passed.
+4/5 Testing: charging_data_d2_mysql_tests
+mysql_version=8.4.13
+baseline: charger=8 idle=8 reservation=0 fee_line=0 work_order=0
+[PASS] real MySQL reserve inserts one Pending and returns a positive id
+[PASS] second connection reads back committed Pending with exact plate/range/buffer/createdAt and NULL later fields
+after_commit: charger=8 idle=8 reservation=1 fee_line=0 work_order=0
+[PASS] MySQL buffer conflict returns Conflict naming the first reservation id
+after_conflict: charger=8 idle=8 reservation=1 fee_line=0 work_order=0
+[PASS] after conflict rollback, a valid reservation exactly at endAt+buffer succeeds on MySQL
+after_cleanup: charger=8 idle=8 reservation=0 fee_line=0 work_order=0
+charging_data D2 MySQL integration: PASS (26/26 checks)
+Test Passed.
+5/5 Testing: ui_map_tests
+PASS map model, 8 chargers, refresh, error recovery and window
+Test Passed.

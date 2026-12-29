@@ -1,8 +1,12 @@
 #pragma once
 #include "core.h"
+#include <QDateTime>
 #include <QString>
 
 namespace DisplayText {
+QDateTime businessTime(std::int64_t minute);
+QString reservationTime(const t06::ReservationRecord &record, std::int64_t now);
+
 template <typename Enum>
 QString name(Enum value)
 {

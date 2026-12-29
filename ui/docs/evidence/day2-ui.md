@@ -1,0 +1,33 @@
+# T06 第二天 · 充电桩地图
+
+2026-12-29 在 `main` 的 `022d166` 基础上完成页面集成。使用 Qt 6.12.1、MinGW 15.1、CMake 和 Ninja，从空目录构建，49 步完成。[CTest 输出摘录](day2-tests.txt)记录了 5 项通过、0 项跳过。核心测试通过 384 项断言，数据层单元测试通过 99 项检查，MySQL 集成测试通过 26 项检查。
+
+## 验收截图
+
+- [MySQL 实库地图](day2-mysql.png)使用本机独立的 MySQL 8.4.13 临时实例。导入仓库的 [schema](../../../data/sql/schema.sql) 和 [seed](../../../data/sql/seed.sql) 后，高速服务区和城区各 4 个桩。数据层测试写入并读回 Pending，冲突请求没有增加行数，测试结束后清理了测试预约。截图时 8 个桩均空闲，当前和下一预约均为“暂无”。验证结束后已关闭临时实例。
+- [InMemory 演示地图](day2-inmemory.png)勾选了“显示演示预约”。GF-F01 同时显示充电中的 101 号单和下一笔 104 号单。点击“+30 分钟”后，GF-S01 的 103 号单从下一预约移到当前预约，点击“回到现在”可复原。样例只在离线模式下提供。
+
+两张图由 `ui_map_tests` 使用主程序入口和同一组窗口组件，通过 Qt 离屏渲染和 `QWidget::grab()` 生成。测试还覆盖空桩、异常时段、跨日显示、提前签到、超时充电、切页、手动刷新、错误恢复和未连接状态。
+
+## 页面行为
+
+每次刷新各调用一次 `ChargingService::listChargers()` 和 `listReservations()`。桩状态、站名、类型和功率取自桩记录。按桩号分组后，优先显示充电中或仍在有效期内的已签到单。待签到单在开始分钟进入当前时段，结束分钟移出。已有占桩单时显示后续第一笔待签到单。显示时间采用上海时区。
+
+点击刷新、切回地图和调整业务时间都会重新查询。顶部定时器只更新时钟文字。界面不修改预约状态，不执行 SQL。读取失败会清空旧卡片并显示中文提示。预约、计费和工单操作保留第一天的占位状态。
+
+## 本机复现
+
+在仓库根目录用 PowerShell 执行。下列路径匹配本机 Qt 套件。其他机器请设置自己的 Qt、编译器、数据库驱动和客户端库路径。
+
+```powershell
+$env:QT_PLUGIN_PATH = "$PWD/build/local-qt"
+$env:Path = "$env:QT_PLUGIN_PATH;D:/Qt/6.12.1/mingw_64/bin;D:/Qt/Tools/mingw1510_64/bin;D:/Qt/Tools/Ninja;D:/Qt/Tools/CMake_64/bin;" + $env:Path
+cmake -S . -B build/d2-ui-final -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
+cmake --build build/d2-ui-final -j 6
+ctest --test-dir build/d2-ui-final -R '^ui_map_tests$' --output-on-failure
+./build/d2-ui-final/charging_ui.exe --inmemory
+```
+
+默认启动 `./build/d2-ui-final/charging_ui.exe` 后，点击“连接数据库”输入密码。连接参数由数据层读取，支持 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER`。已在当前进程设置 `T06_DB_PASSWORD` 时会自动尝试连接。连接失败时保持 MySQL 模式。
+
+完整 CTest 涉及数据库写入。按[数据层运行手册](../../../data/docs/day2-runbook.md)准备专用测试库和进程环境后，运行 `ctest --test-dir build/d2-ui-final --output-on-failure`。未设置密码时 MySQL 集成测试会跳过。额外用 `./build/d2-ui-final/ui/ui_map_tests.exe -platform offscreen --snapshot build/d2-ui-final/mysql.png` 只读检查实库页面，要求 8 个初始桩和空预约表。离屏截图需配置可用的中文字体。

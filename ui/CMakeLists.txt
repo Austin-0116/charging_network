@@ -4,16 +4,24 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     message(FATAL_ERROR "Open the repository root CMakeLists.txt to build charging_ui.")
 endif()
 
-# 当前界面源码没有 Q_OBJECT，不需要 moc；若将来加了 Q_OBJECT 信号槽类，删掉这一行重新启用 AUTOMOC。
-set(CMAKE_AUTOMOC OFF)
 qt_standard_project_setup()
 set(CMAKE_AUTORCC ON)
-qt_add_executable(charging_ui WIN32
-    main.cpp
+add_library(charging_ui_components OBJECT
     mainwindow.cpp mainwindow.h
     pages.cpp pages.h
+    mapmodel.cpp mapmodel.h
     displaytext.cpp displaytext.h
-    resources/resources.qrc
 )
-target_link_libraries(charging_ui PRIVATE Qt6::Widgets charging_data charging_core)
+target_link_libraries(charging_ui_components PUBLIC Qt6::Widgets charging_data)
+
+qt_add_executable(charging_ui WIN32 main.cpp resources/resources.qrc)
+target_link_libraries(charging_ui PRIVATE charging_ui_components)
 set_target_properties(charging_ui PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+configure_file("${PROJECT_SOURCE_DIR}/config/tariff.json"
+               "${CMAKE_BINARY_DIR}/config/tariff.json" COPYONLY)
+
+add_executable(ui_map_tests main.cpp tests/map_tests.cpp resources/resources.qrc)
+target_link_libraries(ui_map_tests PRIVATE charging_ui_components)
+add_test(NAME ui_map_tests COMMAND ui_map_tests --inmemory -platform offscreen)
+set_tests_properties(ui_map_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" TIMEOUT 30)
