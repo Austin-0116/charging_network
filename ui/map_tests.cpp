@@ -1,5 +1,5 @@
-#include "../mainwindow.h"
-#include "../pages.h"
+#include "mainwindow.h"
+#include "pages.h"
 #include "charging_data/in_memory_unit_of_work.h"
 
 #include <QApplication>

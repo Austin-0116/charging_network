@@ -15,19 +15,25 @@
 
 点击刷新、切回地图和调整业务时间都会重新查询。顶部定时器只更新时钟文字。界面不修改预约状态，不执行 SQL。读取失败会清空旧卡片并显示中文提示。预约、计费和工单操作保留第一天的占位状态。
 
+## 目录核对
+
+界面源码直接放在 [ui](../../) 下。主窗口使用 [mainwindow.cpp](../../mainwindow.cpp)，四页使用 [pages.cpp](../../pages.cpp)，地图模型使用 [mapmodel.cpp](../../mapmodel.cpp)，展示文本使用 [displaytext.cpp](../../displaytext.cpp)。[地图测试](../../map_tests.cpp)与源码同级，只编入测试程序。图标和样式位于 [resources](../../resources/)，截图和测试记录位于 [docs/evidence](./)。
+
+本机可直接运行 `ui/build/day2/charging_ui.exe`，或双击同目录的“离线演示”快捷方式。运行包和构建缓存只留在本机。整理目录后，从空的 `ui/build/day2-check` 重新构建，4 项测试通过。此次没有设置数据库密码，MySQL 集成测试跳过。上方实库记录来自整理前的同日验证。
+
 ## 本机复现
 
 在仓库根目录用 PowerShell 执行。下列路径匹配本机 Qt 套件。其他机器请设置自己的 Qt、编译器、数据库驱动和客户端库路径。
 
 ```powershell
-$env:QT_PLUGIN_PATH = "$PWD/build/local-qt"
-$env:Path = "$env:QT_PLUGIN_PATH;D:/Qt/6.12.1/mingw_64/bin;D:/Qt/Tools/mingw1510_64/bin;D:/Qt/Tools/Ninja;D:/Qt/Tools/CMake_64/bin;" + $env:Path
-cmake -S . -B build/d2-ui-final -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
-cmake --build build/d2-ui-final -j 6
-ctest --test-dir build/d2-ui-final -R '^ui_map_tests$' --output-on-failure
-./build/d2-ui-final/charging_ui.exe --inmemory
+$env:QT_PLUGIN_PATH = "$PWD/ui/build/day2"
+$env:Path = "D:/Qt/6.12.1/mingw_64/bin;D:/Qt/Tools/mingw1510_64/bin;D:/Qt/Tools/Ninja;D:/Qt/Tools/CMake_64/bin;$env:QT_PLUGIN_PATH;" + $env:Path
+cmake -S . -B ui/build/day2-check -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
+cmake --build ui/build/day2-check -j 6
+ctest --test-dir ui/build/day2-check -R '^ui_map_tests$' --output-on-failure
+./ui/build/day2-check/charging_ui.exe --inmemory
 ```
 
-默认启动 `./build/d2-ui-final/charging_ui.exe` 后，点击“连接数据库”输入密码。连接参数由数据层读取，支持 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER`。已在当前进程设置 `T06_DB_PASSWORD` 时会自动尝试连接。连接失败时保持 MySQL 模式。
+默认启动 `./ui/build/day2-check/charging_ui.exe` 后，点击“连接数据库”输入密码。连接参数由数据层读取，支持 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER`。已在当前进程设置 `T06_DB_PASSWORD` 时会自动尝试连接。连接失败时保持 MySQL 模式。
 
-完整 CTest 涉及数据库写入。按[数据层运行手册](../../../data/docs/day2-runbook.md)准备专用测试库和进程环境后，运行 `ctest --test-dir build/d2-ui-final --output-on-failure`。未设置密码时 MySQL 集成测试会跳过。额外用 `./build/d2-ui-final/ui/ui_map_tests.exe -platform offscreen --snapshot build/d2-ui-final/mysql.png` 只读检查实库页面，要求 8 个初始桩和空预约表。离屏截图需配置可用的中文字体。
+完整 CTest 涉及数据库写入。按[数据层运行手册](../../../data/docs/day2-runbook.md)准备专用测试库和进程环境后，运行 `ctest --test-dir ui/build/day2-check --output-on-failure`。未设置密码时 MySQL 集成测试会跳过。额外用 `./ui/build/day2-check/ui/ui_map_tests.exe -platform offscreen --snapshot ui/build/day2-check/mysql.png` 只读检查实库页面，要求 8 个初始桩和空预约表。离屏截图需配置可用的中文字体。

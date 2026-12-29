@@ -21,7 +21,7 @@ set_target_properties(charging_ui PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_B
 configure_file("${PROJECT_SOURCE_DIR}/config/tariff.json"
                "${CMAKE_BINARY_DIR}/config/tariff.json" COPYONLY)
 
-add_executable(ui_map_tests main.cpp tests/map_tests.cpp resources/resources.qrc)
+add_executable(ui_map_tests main.cpp map_tests.cpp resources/resources.qrc)
 target_link_libraries(ui_map_tests PRIVATE charging_ui_components)
 add_test(NAME ui_map_tests COMMAND ui_map_tests --inmemory -platform offscreen)
 set_tests_properties(ui_map_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" TIMEOUT 30)
