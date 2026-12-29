@@ -72,7 +72,7 @@ C 用 `Result::message` 直接显示中文，不向用户暴露英文枚举名�
 
 ## 5. 纯函数签名冻结（core，D1 冻结契约，D2–D4 已提前实现）
 
-> D1 只验收基线契约；D2–D4 实现已提前完成并纳入当前分支，下表已同步为实际头文件签名（以 `core/include/core/*.h` 为准），便于 B/C 直接对接。
+> D1 只验收基线契约；D2–D4 实现已提前完成并纳入当前分支，下表已同步为实际头文件签名（以 `core/*.h` 为准），便于 B/C 直接对接。
 
 | 阶段 | 签名（示意，最终以头文件为准） | 语义 |
 |---|---|---|
@@ -156,26 +156,26 @@ DDL 由 B 定稿提交 `sql/schema.sql`；本节固定 core 侧字段语义，�
 
 ```text
 core/CMakeLists.txt
-core/include/core/core.h
-core/include/core/errors.h
-core/include/core/types.h
-core/include/core/charger.h
-core/include/core/state_machine.h
-core/include/core/conflict.h
-core/include/core/time_converter.h
-core/include/core/pricing.h
-core/include/core/penalty.h
-core/include/core/work_order.h
-core/include/core/active_index.h
-core/src/types.cpp
-core/src/charger.cpp
-core/src/state_machine.cpp
-core/src/conflict.cpp
-core/src/time_converter.cpp
-core/src/pricing.cpp
-core/src/penalty.cpp
-core/src/work_order.cpp
-core/src/active_index.cpp
+core/core.h
+core/errors.h
+core/types.h
+core/charger.h
+core/state_machine.h
+core/conflict.h
+core/time_converter.h
+core/pricing.h
+core/penalty.h
+core/work_order.h
+core/active_index.h
+core/types.cpp
+core/charger.cpp
+core/state_machine.cpp
+core/conflict.cpp
+core/time_converter.cpp
+core/pricing.cpp
+core/penalty.cpp
+core/work_order.cpp
+core/active_index.cpp
 ```
 
 `core_tests` 控制台测试（注册到 CTest；7 个 `.cpp`：入口 + 6 组用例，另加 `test_support.h`）：
@@ -198,11 +198,7 @@ core/tests/test_work_order.cpp
 add_subdirectory(core)
 ```
 
-<<<<<<< HEAD
-`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC include)` 已暴露头文件路径，`charging_data` 链 `charging_core` 即可 `#include "core/core.h"`。当前自测结果：**31 组、384 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
-=======
-`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})` 已暴露 core/ 目录本身，`charging_data` 链 `charging_core` 即可 `#include "core.h"`。当前自测结果：**23 组、305 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
->>>>>>> main
+`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})` 已暴露 core/ 目录本身，`charging_data` 链 `charging_core` 即可 `#include "core.h"`。当前自测结果：**31 组、384 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
 
 ## 11. 三方确认结果（2026-12-28，已全部确认）
 
