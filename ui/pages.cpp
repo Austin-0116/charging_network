@@ -4,6 +4,9 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
+#include <QGridLayout>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QPixmap>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -16,6 +19,7 @@ namespace {
 QLabel *label(const QString &text, const QString &name)
 {
     auto *item = new QLabel(text);
+    item->setTextFormat(Qt::PlainText);
     item->setObjectName(name);
     return item;
 }
@@ -87,42 +91,144 @@ void emptyTable(QVBoxLayout *area, const QStringList &columns, const QString &me
     area->addStretch();
 }
 
-void stationPanel(QHBoxLayout *row, const QString &name, const QString &picture)
+QString stateStyle(t06::ChargerState state)
 {
-    auto *area = panel(row, 1);
-    area->addWidget(label(name, "subtitle"));
-    area->addStretch();
-    auto *art = new QLabel;
-    art->setPixmap(QPixmap(picture).scaledToWidth(326, Qt::SmoothTransformation));
-    area->addWidget(art, 0, Qt::AlignCenter);
-    area->addWidget(label("等待接入充电桩数据", "empty"), 0, Qt::AlignCenter);
-    area->addStretch();
-    area->addWidget(label("接入后显示桩号、功率、状态及当前与下一次预约", "hint"),
-                    0, Qt::AlignCenter);
+    using t06::ChargerState;
+    switch (state) {
+    case ChargerState::Idle: return "Idle";
+    case ChargerState::Reserved: return "Reserved";
+    case ChargerState::Charging: return "Charging";
+    case ChargerState::FaultMaintenance: return "FaultMaintenance";
+    }
+    return {};
+}
+
+QWidget *chargerCard(const ChargerCard &card, std::int64_t now)
+{
+    const auto &c = card.charger;
+    auto *frame = new QFrame;
+    frame->setObjectName("chargerCard");
+    auto *box = new QVBoxLayout(frame);
+    box->setContentsMargins(15, 12, 15, 13);
+    box->setSpacing(6);
+    auto *head = new QHBoxLayout;
+    head->addWidget(label(QString::fromStdString(c.code), "chargerCode"));
+    head->addStretch();
+    head->addWidget(label("●  " + DisplayText::name(c.state), stateStyle(c.state)));
+    box->addLayout(head);
+    box->addWidget(label(QString::fromStdString(c.siteName), "hint"));
+    const auto power = QString::number(c.ratedPowerW / 1000.0, 'g', 10);
+    box->addWidget(label(DisplayText::name(c.kind) + "   ·   " + power + " kW", "power"));
+    auto *line = new QFrame;
+    line->setObjectName("separator");
+    line->setFixedHeight(1);
+    box->addWidget(line);
+    auto addSlot = [box, now](const QString &caption, const auto &reservation) {
+        auto *row = new QHBoxLayout;
+        row->addWidget(label(caption, "hint"));
+        row->addStretch();
+        if (reservation) {
+            auto *time = label(DisplayText::reservationTime(*reservation, now), "slotTime");
+            time->setAccessibleName(caption + " " + time->text());
+            time->setToolTip(DisplayText::name(reservation->status));
+            row->addWidget(time);
+        } else {
+            row->addWidget(label("暂无", "hint"));
+        }
+        box->addLayout(row);
+    };
+    addSlot("当前预约", card.current);
+    addSlot("下一预约", card.next);
+    return frame;
+}
+
+void addZone(QVBoxLayout *layout, t06::SiteType site, const std::vector<ChargerCard> &cards,
+             std::int64_t now)
+{
+    auto *heading = new QHBoxLayout;
+    auto *icon = new QLabel;
+    const bool highway = site == t06::SiteType::Highway;
+    icon->setPixmap(QPixmap(highway ? ":/highway.png" : ":/city.png")
+                        .scaledToHeight(32, Qt::SmoothTransformation));
+    heading->addWidget(icon);
+    heading->addWidget(label(DisplayText::name(site), "subtitle"));
+    layout->addLayout(heading);
+
+    auto *grid = new QGridLayout;
+    grid->setSpacing(12);
+    int count = 0;
+    int idle = 0;
+    for (const auto &card : cards) {
+        if (card.charger.siteType != site)
+            continue;
+        if (card.charger.state == t06::ChargerState::Idle)
+            ++idle;
+        grid->addWidget(chargerCard(card, now), count / 4, count % 4);
+        ++count;
+    }
+    heading->addWidget(label(QString("空闲 %1 / %2").arg(idle).arg(count), "hint"));
+    heading->addStretch();
+    if (!count) {
+        layout->addWidget(label("该分区暂无充电桩", "hint"));
+        delete grid;
+        return;
+    }
+    for (int column = 0; column < 4; ++column)
+        grid->setColumnStretch(column, 1);
+    layout->addLayout(grid);
 }
 } // namespace
 
-ChargerMapPage::ChargerMapPage(QWidget *parent) : QWidget(parent)
+ChargerMapPage::ChargerMapPage(bool offline, QWidget *parent) : QWidget(parent)
 {
-    auto *layout = pageLayout(this, "站点概览", "按站场类型查看充电桩");
-    auto *legend = new QHBoxLayout;
-    legend->setSpacing(16);
-    legend->addWidget(label("桩状态", "hint"));
-    // 样式名只负责着色，文字跟随 core 枚举。
-    auto addState = [legend](t06::ChargerState state, const QString &style) {
-        legend->addWidget(label("●  " + DisplayText::name(state), style));
-    };
-    addState(t06::ChargerState::Idle, "Idle");
-    addState(t06::ChargerState::Reserved, "Reserved");
-    addState(t06::ChargerState::Charging, "Charging");
-    addState(t06::ChargerState::FaultMaintenance, "FaultMaintenance");
-    legend->addStretch();
-    layout->addLayout(legend);
-    auto *stations = new QHBoxLayout;
-    stations->setSpacing(18);
-    stationPanel(stations, DisplayText::name(t06::SiteType::Highway), ":/highway.png");
-    stationPanel(stations, DisplayText::name(t06::SiteType::Urban), ":/city.png");
-    layout->addLayout(stations, 1);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(28, 14, 28, 12);
+    layout->setSpacing(10);
+    auto *heading = new QHBoxLayout;
+    heading->setSpacing(16);
+    heading->addWidget(label("站点概览", "title"));
+    m_summary = label({}, "hint");
+    heading->addWidget(m_summary);
+    heading->addStretch();
+    if (offline) {
+        auto *demo = new QCheckBox("显示演示预约");
+        heading->addWidget(demo);
+        connect(demo, &QCheckBox::toggled, this, &ChargerMapPage::demoChanged);
+    }
+    auto *refresh = new QPushButton("刷新地图");
+    refresh->setObjectName("refreshMap");
+    heading->addWidget(refresh);
+    connect(refresh, &QPushButton::clicked, this, &ChargerMapPage::refreshRequested);
+    layout->addLayout(heading);
+    m_scroll = new QScrollArea;
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setWidgetResizable(true);
+    layout->addWidget(m_scroll, 1);
+}
+
+void ChargerMapPage::showMap(const MapResult &result, std::int64_t now)
+{
+    const int scroll = m_scroll->verticalScrollBar()->value();
+    auto *content = new QWidget;
+    content->setObjectName("mapContent");
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 8, 4);
+    layout->setSpacing(10);
+    if (!result.ok()) {
+        m_summary->clear();
+        auto *message = label(DisplayText::failure(result), "mapMessage");
+        message->setWordWrap(true);
+        message->setAlignment(Qt::AlignCenter);
+        layout->addWidget(message);
+    } else {
+        m_summary->setText(QString("共 %1 个充电桩").arg(result->size()));
+        addZone(layout, t06::SiteType::Highway, *result, now);
+        layout->addSpacing(4);
+        addZone(layout, t06::SiteType::Urban, *result, now);
+        layout->addStretch();
+    }
+    m_scroll->setWidget(content);
+    m_scroll->verticalScrollBar()->setValue(scroll);
 }
 
 ReservationPage::ReservationPage(QWidget *parent) : QWidget(parent)

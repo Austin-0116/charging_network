@@ -1,5 +1,22 @@
 #include "displaytext.h"
 #include <QRegularExpression>
+#include <QTimeZone>
+
+QDateTime DisplayText::businessTime(std::int64_t minute)
+{
+    static const QTimeZone zone("Asia/Shanghai");
+    return QDateTime::fromSecsSinceEpoch(minute * 60, zone);
+}
+
+QString DisplayText::reservationTime(const t06::ReservationRecord &record, std::int64_t now)
+{
+    const auto start = businessTime(record.startAt);
+    const auto end = businessTime(record.endAt);
+    const auto day = businessTime(now).date();
+    const QString from = start.toString(start.date() == day ? "HH:mm" : "MM/dd HH:mm");
+    const QString to = end.toString(end.date() == start.date() ? "HH:mm" : "MM/dd HH:mm");
+    return QString("#%1  %2–%3").arg(record.id).arg(from, to);
+}
 
 QString DisplayText::failure(t06::ErrorCode code, const std::string &message,
                              std::optional<std::int64_t> conflictId)

@@ -46,3 +46,14 @@ QLabel#FaultMaintenance { color: #b53d47; }
 QStatusBar { padding: 6px 20px; background: white; color: #435d70; border-top: 1px solid #dce4eb; }
 QStatusBar::item { border: 0; }
 QStatusBar QLabel { color: #597181; font-size: 13px; }
+
+QWidget#mapContent, QScrollArea { background: #f2f6fa; }
+QFrame#chargerCard { background: white; border: 1px solid #d7e3eb; border-radius: 10px; }
+QLabel#chargerCode { font-size: 18px; font-weight: bold; }
+QLabel#power { color: #21556c; font-weight: bold; }
+QLabel#slotTime { font-size: 13px; font-weight: bold; }
+QLabel#mapMessage { color: #526b7d; font-size: 16px; }
+QFrame#separator { background: #e4ebf0; }
+QPushButton#refreshMap { color: white; background: #007663; border-color: #007663; }
+QPushButton#refreshMap:hover { background: #006050; }
+QPushButton#refreshMap:pressed { background: #004d41; }

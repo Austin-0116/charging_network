@@ -1,7 +1,11 @@
 #pragma once
 #include <QMainWindow>
 #include "displaytext.h"
+#include "mapmodel.h"
+#include "charging_data/unit_of_work.h"
+#include <memory>
 
+class ChargerMapPage;
 class QLabel;
 class QTabWidget;
 
@@ -18,12 +22,21 @@ public:
 
 private:
     void setupHeader(bool inMemory);
-    void probeDatabase();
+    void connectDatabase();
     void setupClock();
+    std::int64_t updateClock();
+    void refreshMap();
+    void initialize(QString password = {});
+
+    const bool m_inMemory;
+    bool m_demo = false;
     QLabel *m_mode = nullptr;
-    void updateClock();
+    QLabel *m_config = nullptr;
+    std::unique_ptr<charging::data::IUnitOfWork> m_store;
+    std::optional<charging::data::ChargingService> m_service;
+    ChargerMapPage *m_map = nullptr;
     QLabel *m_time = nullptr;
     QTabWidget *m_tabs = nullptr;
-    // D1 仅演示显示偏移，接入 B 的服务后统一使用注入的 DemoClock。
+    // 显示和地图查询共用同一个分钟偏移。
     int m_offsetMinutes = 0;
 };
