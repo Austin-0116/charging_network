@@ -1,3 +1,0 @@
-D:\Qt\Tools\CMake_64\bin\cmake.exe -E rm -f CMakeFiles\test_MySQL.dir/objects.a
-D:\Qt\Tools\mingw1510_64\bin\ar.exe qc CMakeFiles\test_MySQL.dir/objects.a @CMakeFiles\test_MySQL.dir\objects1.rsp
-D:\Qt\Tools\mingw1510_64\bin\g++.exe -g -mwindows -Wl,--whole-archive CMakeFiles\test_MySQL.dir/objects.a -Wl,--no-whole-archive -o test_MySQL.exe -Wl,--out-implib,libtest_MySQL.dll.a -Wl,--major-image-version,0,--minor-image-version,0 @CMakeFiles\test_MySQL.dir\linkLibs.rsp

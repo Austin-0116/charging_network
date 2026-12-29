@@ -19,3 +19,6 @@ config/secrets*
 .my.cnf
 CMakeUserPresets.json
 *.log
+.qtc_clangd/
+.dsh-tmp/
+.dsh-pilot/

@@ -1,5 +1,0 @@
-D:/shixi/TestFilesQt/02-SignalSlotLab-01/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SignalSlotLab-01.dir
-D:/shixi/TestFilesQt/02-SignalSlotLab-01/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/edit_cache.dir
-D:/shixi/TestFilesQt/02-SignalSlotLab-01/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/rebuild_cache.dir
-D:/shixi/TestFilesQt/02-SignalSlotLab-01/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SignalSlotLab-01_autogen_timestamp_deps.dir
-D:/shixi/TestFilesQt/02-SignalSlotLab-01/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SignalSlotLab-01_autogen.dir

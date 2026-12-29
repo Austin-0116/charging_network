@@ -10,9 +10,10 @@ endif()
 enable_testing()
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Sql)
 
-# A 的测试子目录自行注册 core_tests。缺少任何子工程时配置直接失败。
-add_subdirectory(core/src/core)
-add_subdirectory(core/tests/core)
+# core/：charging_core 纯 C++ 库 + core_tests 自测（A · 规则线）
+add_subdirectory(core)
+
+# data/：charging_data 库（B · 数据线）
 add_subdirectory(data)
 target_link_libraries(charging_data PUBLIC charging_core)
 
@@ -21,4 +22,5 @@ add_executable(data_tests data/tests/smoke/d1_data_smoke.cpp)
 target_link_libraries(data_tests PRIVATE charging_data)
 add_test(NAME data_tests COMMAND data_tests)
 
-add_subdirectory(ui_playC)
+# ui/：charging_ui Qt 界面（C · 界面线）
+add_subdirectory(ui)
