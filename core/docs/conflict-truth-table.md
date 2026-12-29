@@ -48,3 +48,10 @@ new.startAt < old.endAt + old.bufferMinutes
 - 以 `vector<Interval>` / `vector<ReservationRecord>` 构造上述输入，逐行断言 `conflict` 与 `conflictReservationId`，其中 C14 三条活跃状态、C15 三条结束状态都要单独断言。
 - 额外回归：同桩 + 不同桩混合输入、过期记录先回收后再检测、冲突错误经 `Result::conflict(id)` 映射后 `error == ErrorCode::Conflict` 且 `message` 含“冲突”。
 - 提交真实运行输出（C 的中文提示映射亦可用同一组错误码核对）。
+
+## 4. D2 验收结果（2026-12-29，A）
+
+- 真值表 C01–C19 已在 `core/tests/core/test_conflict.cpp` 逐行断言，测试分组名与编号一致（C01–C12、C13–C15、C16–C17、C18、C19）；C14 三个活跃状态、C15 三个终态分别单独断言并校验各自返回 id / 无冲突。
+- 运行命令：`g++ -std=c++17 -Wall -Wextra -pedantic -Werror -Icore/src/core/include core/src/core/src/*.cpp core/tests/core/*.cpp -o core_tests.exe && ./core_tests.exe`
+- 真实输出（节选）：`core_tests: 31 组, 384 项断言, 0 项失败`（含 D2 状态机不变式与 Charger 契约用例，零编译警告；`-O2` 同样全过）。
+- 结论：D1 冻结的冲突口径（同桩、只比较活跃预约、左闭右开、逐条使用记录快照缓冲、返回冲突预约 id）与实现一致，D2 冲突纯函数及状态机可通过验收。

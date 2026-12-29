@@ -12,6 +12,7 @@
 | 2026-12-28 | D1 接口冻结：四表映射、枚举照 core 原名、`tariff.json` camelCase 键、`DatabaseFailure` 仅 data 映射、`checkIn` 前置、所有用例显式传 `now`；C 确认 `Result::message`、`displayName()`、签到入口、显式 `now`、地图由 `listReservations` 派生 | A 提交，B、C 确认 |
 | 2026-12-28 | 变更 1：`finishAndSettle` 同分钟口径统一——**要求 `now > chargingStartedAt`**，`now <= chargingStartedAt` 由 `validateFinishAndSettle` 直接返回 `InvalidInput`，与 `buildEnergySlices` 的 `finishAt > chargingStartedAt` 一致；同一分钟开始又结束不进入 0 分钟切片计算 | B 发现矛盾并推荐，A 定稿；B 不在 data 层绕开 |
 | 2026-12-28 | 变更 2（评审整改）：A-1 `PricingStrategy::price` 改为返回 `Result<EnergyCharge>`，`buildBill` 检查 `ok()` 并用 `checkedAdd` 汇总总额/费用行，溢出返回 `Overflow`，全链路不抛异常；A-2 补回 `TimeRange::create`；A-3 同步 §5 实际签名（`computeOvertimePenalty`、`buildBill`）、§10 完整源文件清单与测试结果（23 组、305 项断言），并注明 D2–D4 已提前实现、D1 只验收基线；A-4 `validateReservationRecord` 拒绝 `endAt + bufferMinutes` 溢出并返回 `Overflow`，`makeCharger` 拒绝 `ratedPowerW <= 0` | A 依评审整改；同步 B、C 知悉 |
+| 2026-12-29 | D2 验收：接口无变更；补齐 D2 不变式测试（仅 `Idle` 可签到、未来预约不改桩状态、维修桩回空闲只走工单、无权改状态不产生副作用、Charger 功率来自桩记录）与冲突真值表 C01–C19 逐行断言，自测更新为 **31 组、384 项断言** | A 提交；B、C 知悉 |
 
 ## 1. 通用口径（三条线一致）
 
@@ -197,7 +198,11 @@ core/tests/test_work_order.cpp
 add_subdirectory(core)
 ```
 
+<<<<<<< HEAD
+`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC include)` 已暴露头文件路径，`charging_data` 链 `charging_core` 即可 `#include "core/core.h"`。当前自测结果：**31 组、384 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
+=======
 `core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})` 已暴露 core/ 目录本身，`charging_data` 链 `charging_core` 即可 `#include "core.h"`。当前自测结果：**23 组、305 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
+>>>>>>> main
 
 ## 11. 三方确认结果（2026-12-28，已全部确认）
 
