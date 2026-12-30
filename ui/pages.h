@@ -1,11 +1,12 @@
 #pragma once
 #include "mapmodel.h"
+#include <QDateTime>
 #include <QWidget>
 
 class QScrollArea;
 class QLabel;
 class QComboBox;
-class QDateTimeEdit;
+class QDateEdit;
 class QLineEdit;
 class QPushButton;
 class QTableWidget;
@@ -23,6 +24,24 @@ signals:
 private:
     QScrollArea *m_scroll = nullptr;
     QLabel *m_summary = nullptr;
+};
+
+class DateTimePicker : public QWidget {
+    Q_OBJECT
+public:
+    explicit DateTimePicker(QWidget *parent = nullptr);
+    QDateTime dateTime() const;
+    void setDateTime(const QDateTime &value);
+    void setTime(const QTime &value);
+    void setDate(const QDate &value);
+
+signals:
+    void dateTimeChanged();
+
+private:
+    QDateEdit *m_date = nullptr;
+    QComboBox *m_hour = nullptr;
+    QComboBox *m_minute = nullptr;
 };
 
 class ReservationPage : public QWidget {
@@ -46,8 +65,10 @@ private:
     void updateActions();
     QComboBox *m_charger;
     QLineEdit *m_plate;
-    QDateTimeEdit *m_start;
-    QDateTimeEdit *m_end;
+    QComboBox *m_plateProvince;
+    QComboBox *m_plateCity;
+    DateTimePicker *m_start;
+    DateTimePicker *m_end;
     QTableWidget *m_table;
     QPushButton *m_submit;
     QPushButton *m_checkIn;

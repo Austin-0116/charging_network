@@ -1,7 +1,8 @@
 # T06 D3 全组联调页面（tests/qt-d3-integrated）
 
-> 这是当前 `main`（`2267050`，已合入 A 的 core D3、B 的 data D3、C 的 ui D3）的**正式 `ui/` 构建**：`charging_ui.exe`。不是临时另写的页面。
+> 这是当前 `main`（`2267050`，已合入 A 的 core D3、B 的 data D3、C 的 ui D3）的**正式 `ui/` 构建**，并包含 2026-12-30 后续“时间/车牌选择控件”修改。不是临时另写的页面。
 > 请保留整个文件夹（exe、DLL、plugins、config）；测试结束建议用“重置/刷新”或直接关掉窗口。
+
 
 ## 1. 点开看界面（推荐：离线演示，不需要密码）
 
@@ -11,7 +12,7 @@
 
 D3 人工走查步骤：
 
-1. 点“时段预约”：选 GF-F01，输入车牌，默认开始/结束时间（界面用业务当前时间），点“提交预约”；
+1. 点“时段预约”：选 GF-F01。车牌是“省份简称 + 发牌机关字母 + 后 5–6 位”：例如下拉选 沪 + A，再输入 12345。日期用日历选；小时 00–23、分钟 00–59 用下拉框选，也可以直接输入。然后点“提交预约”；
 2. 选中新预约行，点“签到”；
 3. 切到“计费明细”：选择该预约单，点“开始充电”；等一分钟或点顶部“+1 分钟”后再点“结束并结算”。同一分钟结算会被正确拒绝（InvalidInput）；
 4. 账单明细会显示分段用电、三行费用、合计；可点“刷新账单”核对是从 getBill 读回的数据。地图页的充电桩状态也会同步变化。
@@ -41,6 +42,7 @@ D3 人工走查步骤：
 ## 4. 本次复验结论（2026-12-30）
 
 - 全新空目录 configure + build exit 0（Qt 6.12.1 MinGW / g++ 15.1.0 / MinGW Makefiles）。
+- 新增控件断言：31 个省份、24 个字母、24 小时、60 分钟、可编辑、23:45/07:05 正确；并检查选中文本的显示宽度（23/59/沪/A/12345 均可完整显示）。
 - 无密码 CTest：`data_tests`、`core_tests`（31 组、419 断言）、`charging_data_d2_unit_tests`、`charging_data_d3_unit_tests`（87 checks）、`ui_map_tests`、`ui_order_tests` 6 项 Passed；2 个 MySQL 测试 Skipped。
 - 单独设真实 `T06_DB_PASSWORD` 跑 `charging_data_d3_mysql_tests`：**PASS (35/35 checks)**；MySQL 数据仅清理 `D3IT-%` 并恢复原计数（reservation=3，未动旧记录）。
 - C 的 [day3-ui.md](../../ui/docs/evidence/day3-ui.md) 与 [day3-tests.txt](../../ui/docs/evidence/day3-tests.txt) 记录了其独立临时测试库上的全 8 项与 MySQL 跨年界面验收；D3 UI 的 `ui_order_tests` 在本次 InMemory 构建里也直接通过。

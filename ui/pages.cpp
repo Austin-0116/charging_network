@@ -1,7 +1,8 @@
 #include "pages.h"
 #include "displaytext.h"
 
-#include <QDateTimeEdit>
+#include <QDateEdit>
+#include <QIntValidator>
 #include <QHash>
 #include <QHeaderView>
 #include <QSignalBlocker>
@@ -185,6 +186,89 @@ void addZone(QVBoxLayout *layout, t06::SiteType site, const std::vector<ChargerC
 }
 } // namespace
 
+DateTimePicker::DateTimePicker(QWidget *parent) : QWidget(parent)
+{
+    auto *row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(4);
+    m_date = new QDateEdit(this);
+    m_date->setObjectName("date");
+    m_date->setCalendarPopup(true);
+    m_date->setDisplayFormat("yyyy-MM-dd");
+    m_date->setMinimumWidth(132);
+    m_hour = new QComboBox(this);
+    m_hour->setObjectName("hour");
+    m_hour->setEditable(true);
+    m_hour->setInsertPolicy(QComboBox::NoInsert);
+    m_hour->lineEdit()->setValidator(new QIntValidator(0, 23, this));
+    m_hour->lineEdit()->setAlignment(Qt::AlignCenter);
+    m_hour->setFixedWidth(60);
+    m_hour->setToolTip("小时：下拉选择或输入 0–23");
+    for (int hour = 0; hour < 24; ++hour)
+        m_hour->addItem(QString("%1").arg(hour, 2, 10, QChar('0')));
+    m_minute = new QComboBox(this);
+    m_minute->setObjectName("minute");
+    m_minute->setEditable(true);
+    m_minute->setInsertPolicy(QComboBox::NoInsert);
+    m_minute->lineEdit()->setValidator(new QIntValidator(0, 59, this));
+    m_minute->lineEdit()->setAlignment(Qt::AlignCenter);
+    m_minute->setFixedWidth(60);
+    m_minute->setToolTip("分钟：下拉选择或输入 0–59");
+    for (int minute = 0; minute < 60; ++minute)
+        m_minute->addItem(QString("%1").arg(minute, 2, 10, QChar('0')));
+    row->addWidget(m_date, 1);
+    row->addWidget(m_hour);
+    row->addWidget(new QLabel(":", this));
+    row->addWidget(m_minute);
+
+    connect(m_date, &QDateEdit::dateChanged, this, [this](const QDate &) { emit dateTimeChanged(); });
+    connect(m_hour, &QComboBox::currentTextChanged, this, [this](const QString &) { emit dateTimeChanged(); });
+    connect(m_minute, &QComboBox::currentTextChanged, this, [this](const QString &) { emit dateTimeChanged(); });
+    setDateTime(QDateTime::currentDateTime());
+}
+
+QDateTime DateTimePicker::dateTime() const
+{
+    bool hourOk = false;
+    bool minuteOk = false;
+    const int hour = m_hour->currentText().trimmed().toInt(&hourOk);
+    const int minute = m_minute->currentText().trimmed().toInt(&minuteOk);
+    if (!m_date->date().isValid() || !hourOk || !minuteOk || hour < 0 || hour > 23
+        || minute < 0 || minute > 59) {
+        return {};
+    }
+    return QDateTime(m_date->date(), QTime(hour, minute), QTimeZone("Asia/Shanghai"));
+}
+
+void DateTimePicker::setDateTime(const QDateTime &value)
+{
+    const QDateTime local = value.toTimeZone(QTimeZone("Asia/Shanghai"));
+    if (!local.isValid()) return;
+    const QDateTime before = dateTime();
+    {
+        const QSignalBlocker dateBlock(m_date), hourBlock(m_hour), minuteBlock(m_minute);
+        m_date->setDate(local.date());
+        m_hour->setCurrentText(QString("%1").arg(local.time().hour(), 2, 10, QChar('0')));
+        m_minute->setCurrentText(QString("%1").arg(local.time().minute(), 2, 10, QChar('0')));
+    }
+    if (before != dateTime()) emit dateTimeChanged();
+}
+
+void DateTimePicker::setTime(const QTime &value)
+{
+    if (!value.isValid()) return;
+    const QDate date = m_date->date().isValid() ? m_date->date() : QDate::currentDate();
+    setDateTime(QDateTime(date, QTime(value.hour(), value.minute()), QTimeZone("Asia/Shanghai")));
+}
+
+void DateTimePicker::setDate(const QDate &value)
+{
+    if (!value.isValid()) return;
+    const QDateTime current = dateTime();
+    const QTime time = current.isValid() ? current.time() : QTime();
+    setDateTime(QDateTime(value, QTime(time.hour(), time.minute()), QTimeZone("Asia/Shanghai")));
+}
+
 ChargerMapPage::ChargerMapPage(bool offline, QWidget *parent) : QWidget(parent)
 {
     auto *layout = new QVBoxLayout(this);
@@ -304,21 +388,48 @@ ReservationPage::ReservationPage(QWidget *parent) : QWidget(parent)
     m_charger = selector("选择充电桩");
     m_charger->setObjectName("charger");
     m_charger->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_plate = field("请输入车牌号");
+    m_plate = field("后 5–6 位");
     m_plate->setObjectName("plate");
-    m_start = new QDateTimeEdit;
-    m_end = new QDateTimeEdit;
+    m_plate->setMinimumWidth(86);
+    m_plate->setToolTip("车牌号码后 5–6 位，例如 12345");
+    m_plateProvince = new QComboBox;
+    m_plateProvince->setObjectName("plateProvince");
+    m_plateProvince->setToolTip("选择省份简称，例如 京、沪、粤");
+    const QStringList provinces{
+        QStringLiteral("京"), QStringLiteral("津"), QStringLiteral("沪"), QStringLiteral("渝"),
+        QStringLiteral("冀"), QStringLiteral("豫"), QStringLiteral("云"), QStringLiteral("辽"),
+        QStringLiteral("黑"), QStringLiteral("湘"), QStringLiteral("皖"), QStringLiteral("鲁"),
+        QStringLiteral("新"), QStringLiteral("苏"), QStringLiteral("浙"), QStringLiteral("赣"),
+        QStringLiteral("鄂"), QStringLiteral("桂"), QStringLiteral("甘"), QStringLiteral("晋"),
+        QStringLiteral("蒙"), QStringLiteral("陕"), QStringLiteral("吉"), QStringLiteral("闽"),
+        QStringLiteral("贵"), QStringLiteral("粤"), QStringLiteral("青"), QStringLiteral("藏"),
+        QStringLiteral("川"), QStringLiteral("宁"), QStringLiteral("琼")};
+    for (const QString &province : provinces) m_plateProvince->addItem(province);
+    m_plateProvince->setFixedWidth(60);
+    m_plateCity = new QComboBox;
+    m_plateCity->setObjectName("plateCity");
+    m_plateCity->setEditable(true);
+    m_plateCity->setInsertPolicy(QComboBox::NoInsert);
+    m_plateCity->lineEdit()->setMaxLength(1);
+    m_plateCity->setToolTip("发牌机关字母（如 A），也可直接输入");
+    for (const QChar letter : QStringLiteral("ABCDEFGHJKLMNPQRSTUVWXYZ"))
+        m_plateCity->addItem(QString(letter));
+    m_plateCity->setFixedWidth(54);
+    auto *plateEditor = new QWidget;
+    auto *plateRow = new QHBoxLayout(plateEditor);
+    plateRow->setContentsMargins(0, 0, 0, 0);
+    plateRow->setSpacing(4);
+    plateRow->addWidget(m_plateProvince);
+    plateRow->addWidget(m_plateCity);
+    plateRow->addWidget(m_plate, 1);
+    m_start = new DateTimePicker;
+    m_end = new DateTimePicker;
     m_start->setObjectName("startAt");
     m_end->setObjectName("endAt");
+    m_start->setToolTip("选择日期，再从下拉框选择小时和分钟；也可直接输入");
+    m_end->setToolTip("选择日期，再从下拉框选择小时和分钟；也可直接输入");
     for (auto *edit : {m_start, m_end}) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-        edit->setTimeZone(QTimeZone("Asia/Shanghai"));
-#else
-        edit->setTimeSpec(Qt::UTC);
-#endif
-        edit->setCalendarPopup(true);
-        edit->setDisplayFormat("yyyy-MM-dd HH:mm");
-        connect(edit, &QDateTimeEdit::dateTimeChanged, this, [this] { m_edited = true; });
+        connect(edit, &DateTimePicker::dateTimeChanged, this, [this] { m_edited = true; });
     }
     const QStringList fields{"充电桩", "车牌号码", "开始时间", "结束时间"};
     for (int i = 0; i < fields.size(); ++i) {
@@ -326,23 +437,33 @@ ReservationPage::ReservationPage(QWidget *parent) : QWidget(parent)
         row->setColumnStretch(i, i == 0 ? 5 : 4);
     }
     row->addWidget(m_charger, 1, 0);
-    row->addWidget(m_plate, 1, 1);
+    row->addWidget(plateEditor, 1, 1);
     row->addWidget(m_start, 1, 2);
     row->addWidget(m_end, 1, 3);
     m_submit = primary("提交预约");
     row->addWidget(m_submit, 1, 4);
     connect(m_submit, &QPushButton::clicked, this, [this] {
-        const auto minute = [](QDateTimeEdit *edit) {
-            return QDateTime(edit->date(), edit->time(), QTimeZone("Asia/Shanghai")).toSecsSinceEpoch() / 60;
-        };
-        const auto start = minute(m_start), end = minute(m_end);
         if (m_charger->currentIndex() < 0)
             return emit validationFailed("请先选择充电桩。");
-        if (m_plate->text().trimmed().isEmpty())
-            return emit validationFailed("请输入车牌号码。");
-        if (!m_start->dateTime().isValid() || !m_end->dateTime().isValid() || start < 0 || start >= end)
+        const QString suffix = m_plate->text().trimmed().toUpper();
+        const QString province = m_plateProvince->currentText().trimmed();
+        const QString city = m_plateCity->currentText().trimmed().toUpper();
+        if (province.isEmpty() || city.isEmpty())
+            return emit validationFailed("请选择省份简称并填写发牌机关字母（如 京A）。");
+        if (suffix.isEmpty())
+            return emit validationFailed("请输入车牌号码后几位。");
+        const QString plate = province + city + suffix;
+        if (plate.toUcs4().size() > 16)
+            return emit validationFailed("车牌号码不能超过 16 个字符。");
+        const QDateTime startDateTime = m_start->dateTime();
+        const QDateTime endDateTime = m_end->dateTime();
+        if (!startDateTime.isValid() || !endDateTime.isValid())
+            return emit validationFailed("请选择有效的开始和结束时间（小时 0–23，分钟 0–59）。");
+        const qint64 start = startDateTime.toSecsSinceEpoch() / 60;
+        const qint64 end = endDateTime.toSecsSinceEpoch() / 60;
+        if (start < 0 || start >= end)
             return emit validationFailed("预约时段无效，请确保结束时间晚于开始时间。");
-        emit reserveRequested(m_charger->currentData().toLongLong(), m_plate->text().trimmed(), start, end);
+        emit reserveRequested(m_charger->currentData().toLongLong(), plate, start, end);
     });
 
     auto *list = panel(layout, 1);
@@ -395,12 +516,8 @@ void ReservationPage::showOrders(const std::vector<ChargerCard> &cards,
     m_submit->setEnabled(!cards.empty());
     if (!m_edited) {
         const QSignalBlocker blockStart(m_start), blockEnd(m_end);
-        const auto setTime = [](QDateTimeEdit *edit, QDateTime time) {
-            edit->setDate(time.date());
-            edit->setTime(time.time());
-        };
-        setTime(m_start, DisplayText::businessTime(now));
-        setTime(m_end, DisplayText::businessTime(now + 60));
+        m_start->setDateTime(DisplayText::businessTime(now));
+        m_end->setDateTime(DisplayText::businessTime(now + 60));
     }
     const QSignalBlocker block(m_table);
     m_table->setRowCount(0);

@@ -72,3 +72,16 @@ QHeaderView::section {
 QLabel#energy, QLabel#total { font-size: 19px; font-weight: bold; color: #007663; }
 QLabel#amount { font-size: 17px; color: #213e54; font-weight: bold; }
 QLabel#billMessage { color: #526b7d; font-size: 16px; }
+
+/* D3: narrow editable date/time selectors must still show their selected values. */
+QDateEdit#date { padding: 4px 4px; }
+QComboBox#hour, QComboBox#minute { padding: 4px 1px 4px 4px; min-height: 19px; }
+QComboBox#hour QLineEdit, QComboBox#minute QLineEdit {
+    padding: 0px; border: none; background: transparent; min-height: 19px;
+}
+QComboBox#hour::drop-down, QComboBox#minute::drop-down { width: 16px; }
+
+QLineEdit#plate { padding: 4px 6px; }
+QComboBox#plateProvince, QComboBox#plateCity { padding: 4px 1px 4px 4px; min-height: 19px; }
+QComboBox#plateCity QLineEdit { padding: 0px; border: none; background: transparent; min-height: 19px; }
+QComboBox#plateProvince::drop-down, QComboBox#plateCity::drop-down { width: 16px; }
