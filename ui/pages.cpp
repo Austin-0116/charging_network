@@ -380,10 +380,8 @@ qint64 ReservationPage::selectedId() const
 
 void ReservationPage::showOrders(const std::vector<ChargerCard> &cards,
                                  const std::vector<t06::ReservationRecord> &orders,
-                                 std::int64_t now, qint64 preferred, bool canCheckIn, bool canCancel)
+                                 std::int64_t now, qint64 preferred)
 {
-    m_hasCheckIn = canCheckIn;
-    m_hasCancel = canCancel;
     const auto charger = m_charger->currentData();
     m_charger->clear();
     const auto codes = chargerCodes(cards);
@@ -427,28 +425,31 @@ void ReservationPage::updateActions()
 {
     using Status = t06::ReservationStatus;
     const auto rows = m_table->selectionModel()->selectedRows();
-    const bool pending = !rows.isEmpty() && rows.first().data(Qt::UserRole + 1).toInt() == int(Status::Pending);
-    m_checkIn->setEnabled(pending && m_hasCheckIn);
-    m_cancel->setEnabled(pending && m_hasCancel);
+    std::optional<Status> status;
+    if (!rows.isEmpty())
+        status = Status(rows.first().data(Qt::UserRole + 1).toInt());
+    const bool pending = status == Status::Pending;
+    m_checkIn->setEnabled(pending);
+    m_cancel->setEnabled(pending);
     QString tip = m_table->rowCount() ? "选择待签到的预约后可操作。" : "暂无预约记录";
     if (!m_submit->isEnabled())
         tip = "暂无站点数据，请先检查连接。";
-    else if (pending) {
-        tip = "签到后请前往“计费明细”开始充电。";
-        if (!m_hasCheckIn || !m_hasCancel) {
-            QStringList missing;
-            if (!m_hasCheckIn) missing << "签到";
-            if (!m_hasCancel) missing << "取消";
-            tip = "当前数据服务暂不支持" + missing.join("和") + "。";
-        }
-    } else if (!rows.isEmpty())
-        tip = "仅待签到的预约可以签到或取消。";
+    else if (pending)
+        tip = "签到后不可取消，请确认车牌和预约时段。";
+    else if (status == Status::CheckedIn)
+        tip = "已签到，无法取消。请到“计费明细”开始充电。";
+    else if (status == Status::Charging)
+        tip = "正在充电，请到“计费明细”结束并结算。";
+    else if (status == Status::Completed)
+        tip = "已结算，请到“计费明细”查看账单。";
+    else if (!rows.isEmpty())
+        tip = "该预约已关闭。";
     m_hint->setText(tip);
 }
 
 BillingPage::BillingPage(QWidget *parent) : QWidget(parent)
 {
-    auto *layout = pageLayout(this, "计费明细", "请先在时段预约页签到，再按预约时间开始充电");
+    auto *layout = pageLayout(this, "计费明细", "选择预约单查看充电状态与分段费用");
     auto *form = panel(layout);
     auto *row = new QHBoxLayout;
     m_orders = selector("选择预约单");
@@ -458,7 +459,7 @@ BillingPage::BillingPage(QWidget *parent) : QWidget(parent)
     auto *refresh = new QPushButton("刷新账单");
     row->addWidget(refresh);
     m_start = primary("开始充电");
-    m_settle = new QPushButton("结束并结算");
+    m_settle = primary("结束并结算");
     row->addWidget(m_start);
     row->addWidget(m_settle);
     form->addLayout(row);
@@ -500,10 +501,8 @@ BillingPage::BillingPage(QWidget *parent) : QWidget(parent)
 
 void BillingPage::showOrders(const std::vector<ChargerCard> &cards,
                              const std::vector<t06::ReservationRecord> &orders,
-                             qint64 preferred, bool canStart, bool canFinish, const t06::Bill *settled)
+                             qint64 preferred, const t06::Bill *settled)
 {
-    m_hasStart = canStart;
-    m_hasFinish = canFinish;
     const auto codes = chargerCodes(cards);
     const QSignalBlocker block(m_orders);
     m_orders->clear();
@@ -534,8 +533,8 @@ void BillingPage::updateActions(const t06::Bill *settled)
     using Status = t06::ReservationStatus;
     const auto status = Status(m_orders->currentData(Qt::UserRole + 1).toInt());
     m_orders->setToolTip(m_orders->currentData(Qt::ToolTipRole).toString());
-    m_start->setEnabled(selectedId() && status == Status::CheckedIn && m_hasStart);
-    m_settle->setEnabled(selectedId() && status == Status::Charging && m_hasFinish);
+    m_start->setEnabled(selectedId() && status == Status::CheckedIn);
+    m_settle->setEnabled(selectedId() && status == Status::Charging);
     clearBill("尚无费用");
     if (!selectedId())
         m_hint->setText(m_orders->count() ? "请选择预约单查看费用" : "尚无费用，请先提交预约");
@@ -543,10 +542,12 @@ void BillingPage::updateActions(const t06::Bill *settled)
         showBill(*settled);
     else if (status == Status::Completed)
         emit billRequested(selectedId());
-    else if (status == Status::CheckedIn && !m_hasStart)
-        m_hint->setText("尚无费用，当前数据服务暂不支持开始充电。");
-    else if (status == Status::Charging && !m_hasFinish)
-        m_hint->setText("尚无费用，当前数据服务暂不支持结算。");
+    else if (status == Status::Pending)
+        m_hint->setText("尚无费用，请先到“时段预约”签到。");
+    else if (status == Status::CheckedIn)
+        m_hint->setText("尚无费用，请在预约时段内开始充电。");
+    else if (status == Status::Charging)
+        m_hint->setText("充电中，尚无费用。结束并结算后可查看明细。");
 }
 
 void BillingPage::clearBill(const QString &message)
