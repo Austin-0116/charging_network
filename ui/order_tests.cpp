@@ -94,8 +94,10 @@ void testWindow(MainWindow &window, bool offline)
     auto *map = window.findChild<ChargerMapPage *>();
     auto *charger = page->findChild<QComboBox *>("charger");
     auto *plate = page->findChild<QLineEdit *>("plate");
-    auto *start = page->findChild<QDateTimeEdit *>("startAt");
-    auto *end = page->findChild<QDateTimeEdit *>("endAt");
+    auto *province = page->findChild<QComboBox *>("plateProvince");
+    auto *city = page->findChild<QComboBox *>("plateCity");
+    auto *start = page->findChild<DateTimePicker *>("startAt");
+    auto *end = page->findChild<DateTimePicker *>("endAt");
     auto *table = page->findChild<QTableWidget *>("reservations");
     auto *submit = button(page, "提交预约");
     auto *check = button(page, "签到");
@@ -109,7 +111,22 @@ void testWindow(MainWindow &window, bool offline)
         CHECK(billing->findChild<QLabel *>("billMessage")->text().contains("尚无费用"));
         CHECK(billing->findChild<QLabel *>("total")->text() == "—");
     };
-    CHECK(charger && plate && start && end && table && orders);
+    CHECK(charger && plate && province && city && start && end && table && orders);
+    CHECK(province->count() == 31 && city->count() == 24);
+    auto *startHour = start->findChild<QComboBox *>("hour");
+    auto *startMinute = start->findChild<QComboBox *>("minute");
+    CHECK(startHour && startMinute && startHour->isEditable() && startMinute->isEditable());
+    CHECK(startHour->count() == 24 && startMinute->count() == 60);
+    CHECK(startHour->lineEdit()->width() >= startHour->fontMetrics().horizontalAdvance("23"));
+    CHECK(startMinute->lineEdit()->width() >= startMinute->fontMetrics().horizontalAdvance("59"));
+    CHECK(startHour->itemText(0) == "00" && startHour->itemText(23) == "23"
+          && startMinute->itemText(0) == "00" && startMinute->itemText(59) == "59");
+    startHour->setCurrentText("23");
+    startMinute->setCurrentText("45");
+    CHECK(start->dateTime().time() == QTime(23, 45));
+    startHour->setEditText("7");
+    startMinute->setEditText("5");
+    CHECK(start->dateTime().time() == QTime(7, 5));
     tabs->setCurrentIndex(1);
     CHECK(charger->count() == 8 && table->rowCount() == 0);
     CHECK(!check->isEnabled() && !cancel->isEnabled());
@@ -118,7 +135,12 @@ void testWindow(MainWindow &window, bool offline)
     charger->setCurrentIndex(0);
     submit->click();
     CHECK(message().contains("车牌"));
-    plate->setText("沪A12345");
+    province->setCurrentText("沪");
+    city->setCurrentText("A");
+    plate->setText("12345");
+    CHECK(province->width() >= province->fontMetrics().horizontalAdvance("沪") + 30);
+    CHECK(city->lineEdit()->width() >= city->fontMetrics().horizontalAdvance("A"));
+    CHECK(plate->width() >= plate->fontMetrics().horizontalAdvance("12345"));
     start->setTime(QTime(23, 45));
     end->setDateTime(start->dateTime());
     submit->click();
@@ -148,7 +170,8 @@ void testWindow(MainWindow &window, bool offline)
     capture(&window, "billing");
 
     tabs->setCurrentIndex(1);
-    plate->setText("沪B67890");
+    city->setCurrentText("B");
+    plate->setText("67890");
     start->setDateTime(end->dateTime().addSecs(10 * 60));
     end->setDateTime(start->dateTime().addSecs(30 * 60));
     submit->click();
