@@ -31,7 +31,7 @@ public:
     explicit ReservationPage(QWidget *parent = nullptr);
     void showOrders(const std::vector<ChargerCard> &cards,
                     const std::vector<t06::ReservationRecord> &orders,
-                    std::int64_t now, qint64 preferred, bool canCheckIn, bool canCancel);
+                    std::int64_t now, qint64 preferred);
     qint64 selectedId() const;
 
 signals:
@@ -53,8 +53,6 @@ private:
     QPushButton *m_checkIn;
     QPushButton *m_cancel;
     QLabel *m_hint;
-    bool m_hasCheckIn = false;
-    bool m_hasCancel = false;
     bool m_edited = false;
 };
 
@@ -64,7 +62,7 @@ public:
     explicit BillingPage(QWidget *parent = nullptr);
     void showOrders(const std::vector<ChargerCard> &cards,
                     const std::vector<t06::ReservationRecord> &orders,
-                    qint64 preferred, bool canStart, bool canFinish, const t06::Bill *settled = nullptr);
+                    qint64 preferred, const t06::Bill *settled = nullptr);
     void selectOrder(qint64 id);
     qint64 selectedId() const;
     void showBill(const t06::Bill &bill);
@@ -85,8 +83,6 @@ private:
     QLabel *m_hint;
     QTableWidget *m_slices;
     QLabel *m_amounts[4];
-    bool m_hasStart = false;
-    bool m_hasFinish = false;
 };
 
 class WorkOrderPage : public QWidget {

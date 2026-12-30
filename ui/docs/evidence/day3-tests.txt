@@ -1,41 +1,62 @@
 D3 UI | Qt 6.12.1 / MinGW 15.1 / MySQL 8.4.13 | 2026-12-30
+Integration base: origin/main e3c9368 (includes feat/core d435ed4 and feat/data 79b4b36)
 ctest --test-dir ui/build/day3 --output-on-failure
 Internal ctest changing into directory: D:/charging_network/ui/build/day3
 Test project D:/charging_network/ui/build/day3
     Start 1: data_tests
-1/6 Test #1: data_tests .......................   Passed    0.08 sec
+1/8 Test #1: data_tests .......................   Passed    0.09 sec
     Start 2: core_tests
-2/6 Test #2: core_tests .......................   Passed    0.01 sec
+2/8 Test #2: core_tests .......................   Passed    0.06 sec
     Start 3: charging_data_d2_unit_tests
-3/6 Test #3: charging_data_d2_unit_tests ......   Passed    0.08 sec
+3/8 Test #3: charging_data_d2_unit_tests ......   Passed    0.08 sec
     Start 4: charging_data_d2_mysql_tests
-4/6 Test #4: charging_data_d2_mysql_tests .....   Passed    0.14 sec
-    Start 5: ui_map_tests
-5/6 Test #5: ui_map_tests .....................   Passed    0.34 sec
-    Start 6: ui_order_tests
-6/6 Test #6: ui_order_tests ...................   Passed    0.33 sec
+4/8 Test #4: charging_data_d2_mysql_tests .....   Passed    0.15 sec
+    Start 5: charging_data_d3_unit_tests
+5/8 Test #5: charging_data_d3_unit_tests ......   Passed    0.10 sec
+    Start 6: charging_data_d3_mysql_tests
+6/8 Test #6: charging_data_d3_mysql_tests .....   Passed    0.20 sec
+    Start 7: ui_map_tests
+7/8 Test #7: ui_map_tests .....................   Passed    0.30 sec
+    Start 8: ui_order_tests
+8/8 Test #8: ui_order_tests ...................   Passed    0.25 sec
 
-100% tests passed, 0 tests failed out of 6
+100% tests passed, 0 tests failed out of 8
 
-Total Test time (real) =   1.00 sec
+Total Test time (real) =   1.24 sec
 
 Selected lines from Testing/Temporary/LastTest.log
-core_tests: 31 组, 384 项断言, 0 项失败
+core_tests: 31 组, 419 项断言, 0 项失败
 charging_data D2 tests: PASS (99 checks)
 mysql_version=8.4.13
 after_cleanup: charger=8 idle=8 reservation=0 fee_line=0 work_order=0
 charging_data D2 MySQL integration: PASS (26/26 checks)
+charging_data D3 tests: PASS (87 checks)
+after_cleanup: charger=8 idle=8 reservation=0 fee_line=0 work_order=0
+charging_data D3 MySQL integration: PASS (35/35 checks)
 PASS map model, 8 chargers, refresh, error recovery and window
-PASS InMemory UI: validation, reserve, conflict #1, map, billing selection, overnight booking
-PASS UI contract fixture: six statuses, action ids, error, settlement, bill lookup, missing lines, integer cents
+PASS InMemory: expired order is read-only
+PASS InMemory UI: #1 reserve, conflict, checkIn, startCharging, finishAndSettle, getBill, Idle
+PASS rejected early check-in, early start, same-minute finish and busy check-in; cancelled #2
+PASS 60000 Wh, 2 slices, 1800 + 180 + 5 = 1985 cents, bill reload and stale amount clearing
 
 ui_order_tests.exe --write-test-db -platform offscreen --screenshots <output-dir>
-PASS MySQL UI: validation, reserve, conflict #4, map, billing selection, overnight booking
-PASS UI contract fixture: six statuses, action ids, error, settlement, bill lookup, missing lines, integer cents
+PASS MySQL UI: #7 reserve, conflict, checkIn, startCharging, finishAndSettle, getBill, Idle
+PASS rejected early check-in, early start, same-minute finish and busy check-in; cancelled #8
+PASS 60000 Wh, 2 slices, 1800 + 180 + 5 = 1985 cents, bill reload and stale amount clearing
 
-Readback from disposable charging_network_ui_test after UI test
-id	charger_id	status	minutes	buffer_minutes
-4	1	Pending	60	10
-5	3	Pending	30	10
-fee_rows
-0
+ui_order_tests.exe --read-test-db -platform offscreen --screenshots <output-dir>
+PASS new process: getBill #7, 2 slices, 60000 Wh, 1800 + 180 + 5 = 1985 cents
+
+Readback from disposable charging_network_ui_test after both UI processes exited
+id	charger_id	status	close_reason	state	energy_wh	energy_cents	penalty_cents	total_cents
+7	1	Completed	UserFinish	Idle	60000	1980	5	1985
+8	1	Cancelled	UserCancel	Idle	NULL	NULL	NULL	NULL
+reservation_id	line_no	kind	amount_cents
+7	1	EnergyBase	1800
+7	2	HolidayPremium	180
+7	3	OvertimePenalty	5
+id	fee_rows	sum_cents	total_cents
+7	3	1985	1985
+8	0	NULL	NULL
+idle_chargers
+8

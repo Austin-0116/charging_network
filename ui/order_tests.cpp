@@ -1,6 +1,5 @@
 #include "mainwindow.h"
 #include "pages.h"
-#include "charging_data/in_memory_unit_of_work.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -14,7 +13,6 @@
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QTabWidget>
-#include <QTimer>
 #include <QTimeZone>
 #include <cstdio>
 #include <cstdlib>
@@ -22,7 +20,6 @@
 
 namespace {
 using namespace t06;
-using Status = ReservationStatus;
 #define CHECK(condition) do { if (!(condition)) { \
     std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); std::exit(1); \
 } } while (false)
@@ -36,213 +33,181 @@ QPushButton *button(QWidget *page, const QString &name)
     return nullptr;
 }
 
-void capture(QWidget *window, QString name)
+void capture(QWidget *window, const QString &name)
 {
     const auto args = qApp->arguments();
     const auto index = args.indexOf("--screenshots");
     if (index < 0)
         return;
+    CHECK(index + 1 < args.size());
     QApplication::processEvents();
     CHECK(window->grab().save(QDir(args.at(index + 1)).filePath("day3-" + name + ".png")));
 }
 
-// 只用于验证冻结接口的信号、返回值和金额展示。没有持久化，也不参与主程序构建。
-struct Fixture {
-    Bill bill;
-    int checks = 0, cancels = 0, starts = 0, finishes = 0, reads = 0;
-    Result<void> checkIn(qint64 id, qint64 now) {
-        CHECK(id == 42 && now == 120);
-        ++checks;
-        return Result<void>::failure(ErrorCode::OutsideCheckInWindow, "尚未到签到时间");
-    }
-    Result<void> cancel(qint64 id, qint64 now) {
-        CHECK(id == 42 && now == 120);
-        ++cancels;
-        return Result<void>::success();
-    }
-    Result<void> startCharging(qint64 id, qint64 now) {
-        CHECK(id == 42 && now == 120);
-        ++starts;
-        return Result<void>::success();
-    }
-    Result<Bill> finishAndSettle(qint64 id, qint64 now) {
-        CHECK(id == 42 && now == 150);
-        ++finishes;
-        return Result<Bill>::success(bill);
-    }
-    Result<Bill> getBill(qint64 id) {
-        CHECK(id == 42);
-        ++reads;
-        return Result<Bill>::success(bill);
-    }
-};
-
-void testContract()
+std::int64_t testMinute()
 {
-    CHECK(DisplayText::yuan(Money(5)) == "0.05 元");
-    CHECK(DisplayText::yuan(Money(0)) == "0.00 元");
-    CHECK(DisplayText::yuan(Money(std::numeric_limits<std::int64_t>::max())) == "92233720368547758.07 元");
-    CHECK(DisplayText::failure(Result<int>::conflict(25, "时段冲突")).contains("25"));
-    Fixture fixture;
-    auto actions = OrderActions::from(fixture);
-    CHECK(actions.cancel && actions.checkIn && actions.startCharging && actions.finishAndSettle && actions.getBill);
-    auto cards = buildMap(charging::data::makeSeedChargerRecords(), {}, 120);
-    CHECK(cards.ok());
-    ReservationRecord r;
-    r.id = 42;
-    r.chargerId = 1;
-    r.plate = "沪A12345";
-    r.startAt = QDateTime(QDate(2026, 12, 31), QTime(23, 45), QTimeZone("Asia/Shanghai")).toSecsSinceEpoch() / 60;
-    r.endAt = r.startAt + 30;
-    auto &bill = fixture.bill;
-    bill.energyWh = 60000;
-    bill.slices = {{r.startAt, r.startAt + 15, 30000, 30, 100, "", "谷电"},
-                   {r.startAt + 15, r.endAt, 30000, 30, 120, "元旦", "谷电"}};
-    bill.feeLines = {{3, FeeKind::OvertimePenalty, "", Money(0)},
-                     {1, FeeKind::EnergyBase, "", Money(1800)},
-                     {2, FeeKind::HolidayPremium, "", Money(180)}};
-    bill.totalCents = Money(1980);
-    bill.energyCents = bill.totalCents;
-    ReservationPage reservations;
-    BillingPage billing;
-    auto *cancel = button(&reservations, "取消预约");
-    auto *check = button(&reservations, "签到");
-    auto *start = button(&billing, "开始充电");
-    auto *finish = button(&billing, "结束并结算");
-    QObject::connect(&reservations, &ReservationPage::checkInRequested, [&](qint64 id) {
-        CHECK(DisplayText::failure(actions.checkIn(id, 120)) == "尚未到签到时间");
-    });
-    QObject::connect(&reservations, &ReservationPage::cancelRequested, [&](qint64 id) {
-        CHECK(actions.cancel(id, 120).ok());
-    });
-    QObject::connect(&billing, &BillingPage::startRequested, [&](qint64 id) {
-        CHECK(actions.startCharging(id, 120).ok());
-    });
-    QObject::connect(&billing, &BillingPage::settleRequested, [&](qint64 id) {
-        const auto result = actions.finishAndSettle(id, 150);
-        CHECK(result.ok());
-        r.status = Status::Completed;
-        billing.showOrders(*cards, {r}, id, true, true, &*result);
-    });
-    QObject::connect(&billing, &BillingPage::billRequested, [&](qint64 id) {
-        const auto result = actions.getBill(id);
-        CHECK(result.ok());
-        billing.showBill(*result);
-    });
-    for (const auto state : {Status::Pending, Status::CheckedIn, Status::Charging,
-                             Status::Completed, Status::Cancelled, Status::Expired}) {
-        r.status = state;
-        reservations.showOrders(*cards, {r}, 120, r.id, true, true);
-        billing.showOrders(*cards, {r}, r.id, true, true);
-        CHECK(cancel->isEnabled() == (state == Status::Pending));
-        CHECK(check->isEnabled() == (state == Status::Pending));
-        CHECK(start->isEnabled() == (state == Status::CheckedIn));
-        CHECK(finish->isEnabled() == (state == Status::Charging));
-        cancel->click();
-        check->click();
-        start->click();
-        finish->click();
-        auto *table = billing.findChild<QTableWidget *>("slices");
-        const auto *total = billing.findChild<QLabel *>("total");
-        if (state == Status::Charging || state == Status::Completed) {
-            CHECK(!start->isEnabled() && !finish->isEnabled());
-            CHECK(table->rowCount() == 2 && table->item(0, 0)->text().contains("2027-01-01"));
-            CHECK(table->item(1, 2)->text() == "30000" && table->item(1, 3)->text() == "30");
-            CHECK(table->item(1, 4)->text().contains("120%"));
-            CHECK(total->text() == "19.80 元");
-            const auto amounts = billing.findChildren<QLabel *>("amount");
-            CHECK(amounts.size() == 3 && amounts[0]->text() == "18.00 元"
-                && amounts[1]->text() == "1.80 元" && amounts[2]->text() == "0.00 元");
-            CHECK(billing.findChild<QLabel *>("energy")->text().contains("60000 Wh"));
-        } else {
-            CHECK(table->rowCount() == 0 && total->text() == "—");
-            CHECK(billing.findChild<QLabel *>("billMessage")->text().contains("尚无费用"));
-        }
-    }
-    CHECK(fixture.checks == 1 && fixture.cancels == 1 && fixture.starts == 1
-          && fixture.finishes == 1 && fixture.reads == 1);
-    r.status = Status::Completed;
-    billing.showOrders(*cards, {r}, r.id, true, true);
-    billing.findChild<QLabel *>("title")->setText("计费明细（界面测试样例）");
-    billing.resize(1152, 526);
-    billing.setStyleSheet("BillingPage { background: #f2f6fa; }");
-    billing.show();
-    capture(&billing, "bill-fixture");
-    bill.feeLines.pop_back();
-    billing.showBill(bill);
-    CHECK(billing.findChild<QLabel *>("total")->text() == "—");
-    CHECK(billing.findChild<QLabel *>("billMessage")->text().contains("不完整"));
-    std::puts("PASS UI contract fixture: six statuses, action ids, error, settlement, bill lookup, missing lines, integer cents");
+    return QDateTime(QDate(2026, 12, 31), QTime(23, 15),
+                     QTimeZone("Asia/Shanghai")).toSecsSinceEpoch() / 60;
 }
 
-void testWindow()
+void verifyBill(BillingPage *billing)
 {
-    const bool offline = qApp->arguments().contains("--inmemory");
-    CHECK(offline || (qApp->arguments().contains("--write-test-db")
-          && qEnvironmentVariable("T06_DB_NAME") == "charging_network_ui_test"));
-    MainWindow *window = nullptr;
-    for (auto *widget : QApplication::topLevelWidgets())
-        if (widget->findChild<ChargerMapPage *>())
-            window = static_cast<MainWindow *>(widget);
-    CHECK(window);
-    auto *tabs = window->findChild<QTabWidget *>();
-    auto *page = window->findChild<ReservationPage *>();
-    auto *billing = window->findChild<BillingPage *>();
-    auto *map = window->findChild<ChargerMapPage *>();
+    auto *table = billing->findChild<QTableWidget *>("slices");
+    CHECK(table->isVisible() && table->rowCount() == 2);
+    CHECK(table->item(0, 0)->text() == "2026-12-31 23:45 – 2027-01-01 00:00");
+    CHECK(table->item(1, 0)->text() == "2027-01-01 00:00 – 00:15");
+    for (int i = 0; i < 2; ++i) {
+        CHECK(table->item(i, 1)->text() == "谷电");
+        CHECK(table->item(i, 2)->text() == "30000" && table->item(i, 3)->text() == "30");
+    }
+    CHECK(table->item(0, 4)->text() == "100%");
+    CHECK(table->item(1, 4)->text().contains("120%") && table->item(1, 4)->text().contains("元旦"));
+    CHECK(billing->findChild<QLabel *>("energy")->text().contains("60000 Wh"));
+    const auto amounts = billing->findChildren<QLabel *>("amount");
+    CHECK(amounts.size() == 3 && amounts[0]->text() == "18.00 元"
+          && amounts[1]->text() == "1.80 元" && amounts[2]->text() == "0.05 元");
+    CHECK(billing->findChild<QLabel *>("total")->text() == "19.85 元");
+    CHECK(!button(billing, "开始充电")->isEnabled() && !button(billing, "结束并结算")->isEnabled());
+}
+
+void verifyHistory(MainWindow &window)
+{
+    window.findChild<QTabWidget *>()->setCurrentIndex(2);
+    auto *billing = window.findChild<BillingPage *>();
+    auto *orders = billing->findChild<QComboBox *>("billingOrder");
+    CHECK(orders->count() == 2 && orders->itemText(0).contains("已完成并结算"));
+    CHECK(orders->itemText(1).contains("已取消"));
+    orders->setCurrentIndex(0);
+    verifyBill(billing);
+    button(billing, "刷新账单")->click();
+    verifyBill(billing);
+    capture(&window, "history");
+    std::printf("PASS new process: getBill #%lld, 2 slices, 60000 Wh, 1800 + 180 + 5 = 1985 cents\n",
+                static_cast<long long>(billing->selectedId()));
+}
+
+void testWindow(MainWindow &window, bool offline)
+{
+    auto *tabs = window.findChild<QTabWidget *>();
+    auto *page = window.findChild<ReservationPage *>();
+    auto *billing = window.findChild<BillingPage *>();
+    auto *map = window.findChild<ChargerMapPage *>();
     auto *charger = page->findChild<QComboBox *>("charger");
     auto *plate = page->findChild<QLineEdit *>("plate");
     auto *start = page->findChild<QDateTimeEdit *>("startAt");
     auto *end = page->findChild<QDateTimeEdit *>("endAt");
     auto *table = page->findChild<QTableWidget *>("reservations");
     auto *submit = button(page, "提交预约");
-    auto message = [window] { return window->statusBar()->currentMessage(); };
-    CHECK(charger && plate && start && end && table);
+    auto *check = button(page, "签到");
+    auto *cancel = button(page, "取消预约");
+    auto *charge = button(billing, "开始充电");
+    auto *finish = button(billing, "结束并结算");
+    auto *orders = billing->findChild<QComboBox *>("billingOrder");
+    auto message = [&window] { return window.statusBar()->currentMessage(); };
+    auto noBill = [billing] {
+        CHECK(billing->findChild<QTableWidget *>("slices")->rowCount() == 0);
+        CHECK(billing->findChild<QLabel *>("billMessage")->text().contains("尚无费用"));
+        CHECK(billing->findChild<QLabel *>("total")->text() == "—");
+    };
+    CHECK(charger && plate && start && end && table && orders);
     tabs->setCurrentIndex(1);
     CHECK(charger->count() == 8 && table->rowCount() == 0);
-    CHECK(!button(page, "签到")->isEnabled() && !button(page, "取消预约")->isEnabled());
+    CHECK(!check->isEnabled() && !cancel->isEnabled());
     submit->click();
     CHECK(message().contains("选择充电桩"));
     charger->setCurrentIndex(0);
     submit->click();
     CHECK(message().contains("车牌"));
     plate->setText("沪A12345");
+    start->setTime(QTime(23, 45));
     end->setDateTime(start->dateTime());
     submit->click();
     CHECK(message().contains("结束时间") && !table->rowCount());
-    end->setDateTime(start->dateTime().addSecs(3600));
+
+    // 23:45 至次日 00:04，00:14 缓冲结束。第二笔恰在这一分钟开始。
+    end->setDateTime(start->dateTime().addSecs(19 * 60));
     submit->click();
     CHECK(table->rowCount() == 1 && page->selectedId() > 0);
     const auto id = page->selectedId();
     CHECK(table->item(0, 1)->text() == "GF-F01" && table->item(0, 5)->text() == "待签到");
-    CHECK(table->item(0, 3)->text().startsWith(start->text()));
-    CHECK(map->findChildren<QLabel *>("Reserved").size() == 1);
+    CHECK(table->item(0, 3)->text() == "2026-12-31 23:45 – 2027-01-01 00:04");
+    CHECK(check->isEnabled() && cancel->isEnabled());
+    CHECK(map->findChildren<QLabel *>("Idle").size() == 8);
     const auto order = "#" + QString::number(id);
     CHECK(message().contains(order));
-    capture(window, "reservation");
+    capture(&window, "reservation");
     submit->click();
     CHECK(message().contains("冲突") && message().count(order) == 1 && table->rowCount() == 1);
-    capture(window, "conflict");
+    capture(&window, "conflict");
+    check->click();
+    CHECK(message().contains("签到时间窗") && check->isEnabled());
+    capture(&window, "early");
     tabs->setCurrentIndex(2);
-    CHECK(billing->selectedId() == id);
-    CHECK(!button(billing, "开始充电")->isEnabled() && !button(billing, "结束并结算")->isEnabled());
-    CHECK(billing->findChild<QLabel *>("billMessage")->text().contains("尚无费用"));
-    capture(window, "billing");
+    CHECK(billing->selectedId() == id && !charge->isEnabled() && !finish->isEnabled());
+    noBill();
+    capture(&window, "billing");
+
     tabs->setCurrentIndex(1);
-    charger->setCurrentIndex(2);
-    const auto tomorrow = start->date().addDays(1);
-    start->setDate(tomorrow);
-    start->setTime(QTime(23, 45));
-    end->setDate(tomorrow.addDays(1));
-    end->setTime(QTime(0, 15));
+    plate->setText("沪B67890");
+    start->setDateTime(end->dateTime().addSecs(10 * 60));
+    end->setDateTime(start->dateTime().addSecs(30 * 60));
     submit->click();
-    CHECK(table->rowCount() == 2 && table->item(1, 3)->text().endsWith("00:15"));
-    CHECK(page->selectedId() != id && billing->selectedId() == page->selectedId());
+    CHECK(table->rowCount() == 2 && page->selectedId() != id);
+    const auto second = page->selectedId();
+    CHECK(billing->selectedId() == second);
     table->selectRow(0);
     CHECK(billing->selectedId() == id);
+    button(&window, "+30 分钟")->click();
+    CHECK(map->findChildren<QLabel *>("Reserved").size() == 1);
+    button(&window, "−1 分钟")->click();
+    CHECK(map->findChildren<QLabel *>("Idle").size() == 8);
+    check->click();
+    CHECK(table->item(0, 5)->text() == "已签到待充" && !check->isEnabled() && !cancel->isEnabled());
+    CHECK(map->findChildren<QLabel *>("Reserved").size() == 1);
+    capture(&window, "checkin");
     tabs->setCurrentIndex(2);
-    billing->findChild<QComboBox *>("billingOrder")->setCurrentIndex(1);
+    CHECK(charge->isEnabled() && !finish->isEnabled());
+    charge->click();
+    CHECK(message().contains("预约时段") && charge->isEnabled());
+    button(&window, "+1 分钟")->click();
+    charge->click();
+    CHECK(!charge->isEnabled() && finish->isEnabled() && table->item(0, 5)->text() == "充电中");
+    CHECK(map->findChildren<QLabel *>("Charging").size() == 1);
+    noBill();
+    capture(&window, "charging");
+    finish->click();
+    CHECK(message().contains("同一分钟") && finish->isEnabled());
+    noBill();
+
+    // 第一笔仍在充电，第二笔已经到点。由 service 拒绝签到，取消不影响第一笔。
+    button(&window, "+30 分钟")->click();
+    orders->setCurrentIndex(1);
     tabs->setCurrentIndex(1);
-    CHECK(page->selectedId() != id && page->selectedId() == billing->selectedId());
+    CHECK(page->selectedId() == second && check->isEnabled());
+    check->click();
+    CHECK(message().contains("空闲充电桩") && message().contains("充电中"));
+    capture(&window, "busy");
+    cancel->click();
+    CHECK(table->item(1, 5)->text() == "已取消" && !check->isEnabled() && !cancel->isEnabled());
+    CHECK(map->findChildren<QLabel *>("Charging").size() == 1);
+    capture(&window, "cancel");
+    table->selectRow(0);
+    tabs->setCurrentIndex(2);
+    CHECK(billing->selectedId() == id && finish->isEnabled());
+    finish->click();
+    CHECK(table->item(0, 5)->text() == "已完成并结算" && message().contains("已结算"));
+    CHECK(map->findChildren<QLabel *>("Idle").size() == 8);
+    verifyBill(billing);
+    capture(&window, "settled");
+    orders->setCurrentIndex(1);
+    noBill();
+    orders->setCurrentIndex(0);
+    verifyBill(billing);
+    billing->showBill(Bill{});
+    CHECK(billing->findChild<QLabel *>("billMessage")->text().contains("不完整"));
+    CHECK(billing->findChild<QLabel *>("total")->text() == "—");
+    button(billing, "刷新账单")->click();
+    verifyBill(billing);
     if (offline) {
         tabs->setCurrentIndex(0);
         auto *sample = map->findChild<QCheckBox *>();
@@ -250,25 +215,65 @@ void testWindow()
         CHECK(table->rowCount() == 4);
         sample->click();
         CHECK(table->rowCount() == 2);
+        table->selectRow(0);
+        tabs->setCurrentIndex(2);
+        verifyBill(billing);
+        // 同桩下一次成功预约会触发服务端回收。过期单不再提供任何写操作。
+        tabs->setCurrentIndex(1);
+        charger->setCurrentIndex(1);
+        start->setTime(QTime(0, 15));
+        end->setTime(QTime(0, 35));
+        submit->click();
+        CHECK(table->rowCount() == 3 && check->isEnabled());
+        button(&window, "+30 分钟")->click();
+        start->setTime(QTime(0, 45));
+        end->setTime(QTime(1, 15));
+        submit->click();
+        CHECK(table->rowCount() == 4 && table->item(2, 5)->text() == "已过期");
+        table->selectRow(2);
+        CHECK(!cancel->isEnabled() && !check->isEnabled());
+        tabs->setCurrentIndex(2);
+        CHECK(!charge->isEnabled() && !finish->isEnabled());
+        noBill();
+        std::puts("PASS InMemory: expired order is read-only");
         qunsetenv("T06_DB_PASSWORD");
         MainWindow disconnected(false);
         CHECK(!button(&disconnected, "提交预约")->isEnabled());
     }
-    std::printf("PASS %s UI: validation, reserve, conflict #%lld, map, billing selection, overnight booking\n",
+    std::printf("PASS %s UI: #%lld reserve, conflict, checkIn, startCharging, finishAndSettle, getBill, Idle\n",
                 offline ? "InMemory" : "MySQL", static_cast<long long>(id));
-    testContract();
-    qApp->quit();
+    std::printf("PASS rejected early check-in, early start, same-minute finish and busy check-in; cancelled #%lld\n",
+                static_cast<long long>(second));
+    std::puts("PASS 60000 Wh, 2 slices, 1800 + 180 + 5 = 1985 cents, bill reload and stale amount clearing");
+}
 }
 
-void startTest()
+int main(int argc, char *argv[])
 {
-    // Windows 离屏插件不一定会枚举系统字体，截图时显式加载本机字体。
-    if (qApp->arguments().contains("--screenshots")) {
+    QApplication app(argc, argv);
+    const auto args = app.arguments();
+    const bool offline = args.contains("--inmemory");
+    const bool history = args.contains("--read-test-db");
+    const bool write = args.contains("--write-test-db");
+    CHECK(int(offline) + int(history) + int(write) == 1);
+    CHECK(offline || qEnvironmentVariable("T06_DB_NAME") == "charging_network_ui_test");
+    if (args.contains("--screenshots")) {
         const auto fonts = qEnvironmentVariable("WINDIR") + "/Fonts/";
         for (const auto *file : {"msyh.ttc", "msyhbd.ttc"})
             QFontDatabase::addApplicationFont(fonts + file);
     }
-    QTimer::singleShot(150, testWindow);
+    MainWindow::configureApplication(app);
+    CHECK(DisplayText::yuan(Money(5)) == "0.05 元" && DisplayText::yuan(Money(0)) == "0.00 元");
+    CHECK(DisplayText::yuan(Money(std::numeric_limits<std::int64_t>::max())) == "92233720368547758.07 元");
+    DemoClock clock(testMinute);
+    if (history)
+        clock.advance(60);
+    MainWindow window(offline, nullptr, clock);
+    window.show();
+    QApplication::processEvents();
+    if (history)
+        verifyHistory(window);
+    else
+        testWindow(window, offline);
+    return 0;
 }
-}
-Q_COREAPP_STARTUP_FUNCTION(startTest)

@@ -4,7 +4,11 @@
 #include "charging_data/tariff_config.h"
 #include "pages.h"
 
-#include <QCoreApplication>
+#include <QApplication>
+#include <QFile>
+#include <QIcon>
+#include <QStyleFactory>
+#include <QStyleHints>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -17,9 +21,22 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <functional>
 
-MainWindow::MainWindow(bool inMemory, QWidget *parent)
-    : QMainWindow(parent), m_inMemory(inMemory)
+void MainWindow::configureApplication(QApplication &app)
+{
+    app.setStyle(QStyleFactory::create("Fusion"));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    app.styleHints()->setColorScheme(Qt::ColorScheme::Light);
+#endif
+    app.setWindowIcon(QIcon(":/logo.png"));
+    QFile style(":/style.qss");
+    if (style.open(QIODevice::ReadOnly))
+        app.setStyleSheet(QString::fromUtf8(style.readAll()));
+}
+
+MainWindow::MainWindow(bool inMemory, QWidget *parent, DemoClock clock)
+    : QMainWindow(parent), m_inMemory(inMemory), m_clock(clock)
 {
     setWindowTitle("充电网 · 智能预约与动态计费");
     resize(1152, 760);
@@ -47,7 +64,6 @@ MainWindow::MainWindow(bool inMemory, QWidget *parent)
     if (inMemory) {
         connect(m_map, &ChargerMapPage::demoChanged, this, [this](bool enabled) {
             m_demo = enabled;
-            m_actions = {};
             m_service.reset();
             m_store.swap(m_otherStore);
             initialize();
@@ -120,7 +136,10 @@ void MainWindow::setupClock()
         auto *button = new QPushButton(text, bar);
         row->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, delta]() {
-            m_offsetMinutes = delta == 0 ? 0 : m_offsetMinutes + delta;
+            if (delta)
+                m_clock.advance(delta);
+            else
+                m_clock.reset();
             refreshPages();
         });
     }
@@ -134,7 +153,7 @@ void MainWindow::setupClock()
 
 std::int64_t MainWindow::updateClock()
 {
-    const auto now = QDateTime::currentSecsSinceEpoch() / 60 + m_offsetMinutes;
+    const auto now = m_clock.now();
     m_time->setText(DisplayText::businessTime(now).toString("yyyy-MM-dd HH:mm"));
     return now;
 }
@@ -181,7 +200,6 @@ std::unique_ptr<charging::data::InMemoryUnitOfWork> demoStore(std::int64_t now)
 void MainWindow::initialize(QString password)
 {
     using namespace charging::data;
-    m_actions = {};
     m_service.reset(); // 服务引用仓储，须先释放。
     if (!m_inMemory)
         m_store.reset();
@@ -216,7 +234,6 @@ void MainWindow::initialize(QString password)
         m_store = std::move(*connection);
     }
     m_service.emplace(*m_store, *tariff);
-    m_actions = OrderActions::from(*m_service);
     clearPages(now, "正在读取站点与预约…");
     refreshPagesAt(now);
 }
@@ -248,19 +265,19 @@ void MainWindow::setupOrders()
                    + (loaded ? "" : "列表刷新失败，请刷新记录，勿重复提交。"));
     });
     connect(m_reservations, &ReservationPage::cancelRequested, this, [this](qint64 id) {
-        runAction("取消预约", m_actions.cancel, id);
+        runAction("取消预约", &Service::cancel, id);
     });
     connect(m_reservations, &ReservationPage::checkInRequested, this, [this](qint64 id) {
-        runAction("签到", m_actions.checkIn, id);
+        runAction("签到", &Service::checkIn, id);
     });
     connect(m_billing, &BillingPage::startRequested, this, [this](qint64 id) {
-        runAction("开始充电", m_actions.startCharging, id);
+        runAction("开始充电", &Service::startCharging, id);
     });
     connect(m_billing, &BillingPage::settleRequested, this, [this](qint64 id) {
-        if (!id || !m_actions.finishAndSettle)
+        if (!id || !m_service)
             return;
         const auto now = updateClock();
-        const auto result = m_actions.finishAndSettle(id, now);
+        const auto result = m_service->finishAndSettle(id, now);
         if (!result.ok()) {
             refreshPagesAt(now);
             return showError("结束并结算", result);
@@ -270,9 +287,9 @@ void MainWindow::setupOrders()
                    + (loaded ? "" : "列表刷新失败，请重新加载账单。"));
     });
     connect(m_billing, &BillingPage::billRequested, this, [this](qint64 id) {
-        if (!m_actions.getBill)
-            return m_billing->clearBill("当前数据服务暂不支持查询历史账单。");
-        const auto result = m_actions.getBill(id);
+        if (!id || !m_service)
+            return;
+        const auto result = m_service->getBill(id);
         if (result.ok())
             m_billing->showBill(*result);
         else
@@ -280,12 +297,12 @@ void MainWindow::setupOrders()
     });
 }
 
-void MainWindow::runAction(const QString &name, const OrderActions::Action &action, qint64 id)
+void MainWindow::runAction(const QString &name, Action action, qint64 id)
 {
-    if (!id || !action)
+    if (!id || !m_service)
         return;
     const auto now = updateClock();
-    const auto result = action(id, now);
+    const auto result = std::invoke(action, *m_service, id, now);
     const bool loaded = refreshPagesAt(now, id);
     if (!result.ok())
         return showError(name, result);
@@ -296,8 +313,8 @@ void MainWindow::runAction(const QString &name, const OrderActions::Action &acti
 void MainWindow::clearPages(std::int64_t now, const QString &message)
 {
     m_map->showMap(MapResult::failure(t06::ErrorCode::InvalidInput, message.toStdString()), now);
-    m_reservations->showOrders({}, {}, now, 0, false, false);
-    m_billing->showOrders({}, {}, 0, false, false);
+    m_reservations->showOrders({}, {}, now, 0);
+    m_billing->showOrders({}, {}, 0);
     m_billing->clearBill(message);
     showStatus(message);
 }
@@ -333,10 +350,8 @@ bool MainWindow::refreshPagesAt(std::int64_t now, qint64 preferred, const t06::B
         m_mode->setText("MySQL  ·  已连接");
 
     m_map->showMap(cards, now);
-    m_reservations->showOrders(*cards, *orders, now, preferred ? preferred : m_reservations->selectedId(),
-                               bool(m_actions.checkIn), bool(m_actions.cancel));
-    m_billing->showOrders(*cards, *orders, preferred ? preferred : m_billing->selectedId(),
-                          bool(m_actions.startCharging), bool(m_actions.finishAndSettle), settled);
+    m_reservations->showOrders(*cards, *orders, now, preferred ? preferred : m_reservations->selectedId());
+    m_billing->showOrders(*cards, *orders, preferred ? preferred : m_billing->selectedId(), settled);
     showStatus(QString("已加载 %1 个充电桩、%2 笔预约，更新于 %3。")
                    .arg(cards->size()).arg(orders->size()).arg(m_time->text()));
     return true;

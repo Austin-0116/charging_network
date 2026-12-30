@@ -1,47 +1,50 @@
-# 第三天 · 时段预约与计费明细
+# 第三天 · 预约、充电和结算联调
 
-2026-12-30 在 Windows、Qt 6.12.1、MinGW 15.1 和独立的 MySQL 8.4.13 实例上验证。[测试输出与数据库读回记录](day3-tests.txt)中 6 项 CTest 全部通过。随后单独运行窗口写库测试，确认两笔预约落库。
+2026 年 12 月 30 日，基于 `main` 的 `e3c9368` 完成联调。该版本已包含 A 的[计价和罚款验证](../../../core/docs/d3-verification.md)（`d435ed4`）与 B 的[充电事务及账单查询](../../../data/docs/day3-runbook.md)（`79b4b36`）。
 
-## 真实 MySQL 窗口验证
+**8 项 CTest 全部通过，无跳过。** 核心层通过 419 项断言，D3 数据层通过 87 项单元检查与 35 项 MySQL 检查。另用两个独立的界面测试进程分别完成写入和重启查账。详见[测试输出及数据库读回结果](day3-tests.txt)。
 
-| 操作 | 观察结果 |
-| --- | --- |
-| [选择 GF-F01 并提交 60 分钟的预约](day3-reservation.png) | 选中新增的 #4，状态为待签到。预约已进入当前时段，地图显示已预约。 |
-| [再次提交相同时段](day3-conflict.png) | 状态栏显示服务返回的冲突预约号 #4，列表仍只有一行。 |
-| [切换到计费明细](day3-billing.png) | 保留 #4，显示“尚无费用”，开始充电和结算均不可用。 |
-| 另选 GF-S01，预约 23:45 至次日 00:15 | 读回 #5，时长为 30 分钟。两笔预约均为 Pending，缓冲各 10 分钟，费用行数为 0。 |
+## MySQL 界面验收
 
-未选桩、空车牌和起止时间相同均触发中文提示。输入和显示采用上海时间，提交时转换为 Unix 纪元分钟。InMemory 测试还覆盖切换演示数据后恢复原预约，以及未连接时禁止提交。
+[窗口测试](../../order_tests.cpp)操作主程序的控件，调用同一套 [ChargingService](../../../data/src/include/charging_data/charging_service.h)。为复现跨年费率，测试将[业务时钟](../../democlock.h)固定从上海时间 2026 年 12 月 31 日 23:15 开始，未改系统时间。正常启动使用系统时间，四个页面共用分钟偏移。
 
-## 结算界面与待联调项
-
-当前数据层提供 `listChargers`、`listReservations` 和 `reserve`。[界面适配代码](../../orderactions.h)按[冻结接口](../../../core/docs/interface-freeze.md)逐项绑定。缺少接口时禁用相应操作并说明原因。B 提交后需重新编译，再逐项实测。
-
-| 预约状态 | 允许操作 | 服务接口 |
+| 业务时间 | 操作与截图 | 验证结果 |
 | --- | --- | --- |
-| Pending | 在时段预约页签到或取消 | `checkIn`、`cancel` |
-| CheckedIn | 在计费明细页开始充电 | `startCharging` |
-| Charging | 结束并结算，显示返回的账单 | `finishAndSettle` |
-| Completed | 重查账单 | `getBill` |
-| Cancelled、Expired | 只读 | 无 |
+| 23:15 | [预约 GF-F01](day3-reservation.png)，[重复提交](day3-conflict.png) | #7 预约 23:45 至次日 00:04。重复提交显示冲突单号 #7，未增加记录。 |
+| 23:15 | [提前签到](day3-early.png)，[切换到计费页](day3-billing.png) | 服务提示未到签到窗口，计费页显示“尚无费用”，不能开充或结算。 |
+| 23:44 | [签到成功](day3-checkin.png) | 桩变为已预约，#7 不再允许取消。提前开充被拒绝。 |
+| 23:45 | [开始充电](day3-charging.png) | 预约与地图均显示充电中。同一分钟结算被拒绝，保留充电状态。 |
+| 次日 00:15 | [#8 签到遇到占桩](day3-busy.png)，[取消 #8](day3-cancel.png) | #8 预约 00:14 至 00:44。服务返回桩仍在充电的中文提示。取消 #8 后没有产生费用，#7 继续充电。 |
+| 次日 00:15 | [结束并结算 #7](day3-settled.png) | 预约为 Completed，关闭原因为 UserFinish，GF-F01 回到 Idle，地图 8 个桩均空闲。 |
+| 次日 00:15 | [重启界面后查账](day3-history.png) | 退出第一个进程，第二个进程通过 getBill 读回相同的两段用电和三项费用。 |
 
-[界面测试样例](day3-bill-fixture.png)使用[测试程序](../../order_tests.cpp)提供的跨年账单，验证两段用电、总电量 60000 Wh、基础能源费 18.00 元、节假日加价 1.80 元、罚款 0.00 元和合计 19.80 元的展示。界面只做整数分到元的格式化，费用行不完整时清空金额并提示。样例不进入主程序，也没有写入 MySQL。
+### 账单核对
 
-待 B 接口可用后，用独立实例实测取消、签到窗口、签到后禁止取消、开始充电、推进业务时间后结算，以及重启后查询同一账单。核对预约已完成、桩已空闲、三行费用与合计一致。
+实充 30 分钟，跨午夜两段各 30000 Wh，单价均为 30 分/kWh。第一段倍率为 100%，第二段按项目配置的元旦演示倍率 120% 计费。预约 00:04 结束，宽限 10 分钟，00:15 停充超出宽限 1 分钟。
+
+| 费用 | 数据库金额（分） | 界面金额（元） |
+| --- | ---: | ---: |
+| 基础能源费 | 1800 | 18.00 |
+| 节假日加价 | 180 | 1.80 |
+| 超时罚款 | 5 | 0.05 |
+| **合计** | **1985** | **19.85** |
+
+[界面](../../pages.cpp)展示服务返回的用电切片和费用行，用整数分格式化金额。切换到无账单的预约或费用行不完整时清空旧金额。界面不执行 SQL，也不重算费率。
 
 ## 复测
 
-在已配置 Qt、MinGW、CMake 和 Ninja 的仓库根目录运行以下命令。MySQL 集成测试需要可用的 QMYSQL 驱动和测试库环境变量，未配置时检查 CTest 的跳过项。
+在配置好 Qt、MinGW、CMake 和 Ninja 的仓库根目录运行。未配置测试数据库时，数据层 MySQL 用例会跳过。内存模式覆盖完整结算流程、已过期预约只读、切换演示数据后恢复原订单等场景。
 
 ```powershell
 cmake -S . -B ui/build/day3 -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
 cmake --build ui/build/day3 -j 6
 ctest --test-dir ui/build/day3 --output-on-failure
-./ui/build/day3/ui/ui_order_tests.exe --inmemory -platform offscreen --screenshots ui/build/day3
+./ui/build/day3/charging_ui.exe --inmemory
 ```
 
-如需复测窗口写库，先在独立临时实例中准备名为 `charging_network_ui_test` 的库，按项目表结构和种子数据初始化为 8 个空闲桩、0 笔预约。设置 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER` 和 `T06_DB_PASSWORD` 后运行下方命令。该测试会保留两笔预约供核对，预约号取决于自增序列。
+本轮数据库复测使用独立的 MySQL 8.4.13 临时实例和 QMYSQL 驱动。准备名为 `charging_network_ui_test` 的测试库，按仓库表结构和种子数据初始化为 8 个空闲桩、0 笔预约。设置进程环境变量 `T06_DB_HOST`、`T06_DB_PORT`、`T06_DB_NAME`、`T06_DB_USER`、`T06_DB_PASSWORD`，依次运行下列命令。第一条会保留一笔已完成和一笔已取消的预约供第二条核对，实际编号取决于自增序列。
 
 ```powershell
 ./ui/build/day3/ui/ui_order_tests.exe --write-test-db -platform offscreen --screenshots ui/build/day3
+./ui/build/day3/ui/ui_order_tests.exe --read-test-db -platform offscreen --screenshots ui/build/day3
 ```

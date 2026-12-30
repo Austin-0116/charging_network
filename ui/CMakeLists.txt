@@ -9,7 +9,7 @@ set(CMAKE_AUTORCC ON)
 add_library(charging_ui_components OBJECT
     mainwindow.cpp mainwindow.h
     pages.cpp pages.h
-    orderactions.h
+    democlock.h
     mapmodel.cpp mapmodel.h
     displaytext.cpp displaytext.h
 )
@@ -27,7 +27,7 @@ target_link_libraries(ui_map_tests PRIVATE charging_ui_components)
 add_test(NAME ui_map_tests COMMAND ui_map_tests --inmemory -platform offscreen)
 set_tests_properties(ui_map_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" TIMEOUT 30)
 
-add_executable(ui_order_tests main.cpp order_tests.cpp resources/resources.qrc)
+add_executable(ui_order_tests order_tests.cpp resources/resources.qrc)
 target_link_libraries(ui_order_tests PRIVATE charging_ui_components)
 add_test(NAME ui_order_tests COMMAND ui_order_tests --inmemory -platform offscreen)
 set_tests_properties(ui_order_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" TIMEOUT 30)
