@@ -52,6 +52,14 @@ void runPenaltyTests() {
     p = computeOvertimePenalty(1001, endAt, 0, perMinute);
     CHECK(p.ok() && p->overtimeMinutes == 1 && p->penaltyCents == Money(5));
 
+    // 跨天边界：23:50 结束 + 10 分钟宽限 = 次日 00:00 前不罚，00:01 起计 1 分钟
+    const std::int64_t dayT = 30000000;
+    const std::int64_t end2350 = dayT + 23 * 60 + 50;
+    p = computeOvertimePenalty(dayT + 24 * 60, end2350, 10, perMinute);
+    CHECK(p.ok() && p->overtimeMinutes == 0 && p->penaltyCents == Money(0));
+    p = computeOvertimePenalty(dayT + 24 * 60 + 1, end2350, 10, perMinute);
+    CHECK(p.ok() && p->overtimeMinutes == 1 && p->penaltyCents == Money(5));
+
     CHECK(computeOvertimePenalty(-1, endAt, grace, perMinute).error ==
           ErrorCode::InvalidInput);
     CHECK(computeOvertimePenalty(1011, endAt, -1, perMinute).error ==
@@ -72,6 +80,18 @@ void runPenaltyTests() {
         CHECK_EQ(bill->penaltyCents.cents(), 10);
         CHECK_EQ(bill->totalCents.cents(), 60);
         CHECK_EQ(bill->feeLines.size(), std::size_t(3));
+        // 切片快照随账单返回给 B 直接保存，不在 data 层重算
+        CHECK_EQ(bill->slices.size(), std::size_t(2));
+        if (bill->slices.size() == 2) {
+            CHECK_EQ(bill->slices[0].startAt, normal.startAt);
+            CHECK_EQ(bill->slices[0].endAt, normal.endAt);
+            CHECK_EQ(bill->slices[0].wh, 500);
+            CHECK_EQ(bill->slices[0].rateCentsPerKwh, 45);
+            CHECK_EQ(bill->slices[0].holidayPercent, 100);
+            CHECK_EQ(bill->slices[1].wh, 500);
+            CHECK_EQ(bill->slices[1].holidayPercent, 120);
+            CHECK_EQ(bill->slices[1].holidayName, std::string("国庆"));
+        }
 
         Money lineSum{0};
         for (std::size_t i = 0; i < bill->feeLines.size(); ++i) {
