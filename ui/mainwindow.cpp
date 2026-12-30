@@ -38,7 +38,7 @@ MainWindow::MainWindow(bool inMemory, QWidget *parent)
     m_tabs->addTab(m_map, "充电桩地图");
     connect(m_map, &ChargerMapPage::refreshRequested, this, [this] {
         if (m_service)
-            refreshMap();
+            refreshPages();
         else if (m_inMemory)
             initialize();
         else
@@ -47,19 +47,23 @@ MainWindow::MainWindow(bool inMemory, QWidget *parent)
     if (inMemory) {
         connect(m_map, &ChargerMapPage::demoChanged, this, [this](bool enabled) {
             m_demo = enabled;
+            m_actions = {};
+            m_service.reset();
+            m_store.swap(m_otherStore);
             initialize();
         });
     }
-    m_tabs->addTab(new ReservationPage, "时段预约");
-    m_tabs->addTab(new BillingPage, "计费明细");
+    setupOrders();
     m_tabs->addTab(new WorkOrderPage, "故障工单");
     root->addWidget(m_tabs, 1);
 
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addPermanentWidget(new QLabel("时区   上海（UTC+8）", this));
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        if (index == 0)
-            refreshMap();
+        if (index == 1)
+            refreshPagesAt(updateClock(), m_billing->selectedId());
+        else if (index == 0 || index == 2)
+            refreshPages();
     });
     initialize(inMemory ? QString{} : qEnvironmentVariable("T06_DB_PASSWORD"));
 }
@@ -117,7 +121,7 @@ void MainWindow::setupClock()
         row->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, delta]() {
             m_offsetMinutes = delta == 0 ? 0 : m_offsetMinutes + delta;
-            refreshMap();
+            refreshPages();
         });
     }
     centralWidget()->layout()->addWidget(bar);
@@ -152,6 +156,12 @@ std::unique_ptr<charging::data::InMemoryUnitOfWork> demoStore(std::int64_t now)
     auto sample = [now](int id, int charger, int start, int end, ReservationStatus status) {
         ReservationRecord r;
         r.id = id;
+        r.plate = "沪A" + std::to_string(12000 + id);
+        r.createdAt = now - 30;
+        if (status == ReservationStatus::CheckedIn || status == ReservationStatus::Charging)
+            r.checkedInAt = now - (status == ReservationStatus::Charging ? 20 : 5);
+        if (status == ReservationStatus::Charging)
+            r.chargingStartedAt = now - 20;
         r.chargerId = charger;
         r.startAt = now + start;
         r.endAt = now + end;
@@ -171,13 +181,11 @@ std::unique_ptr<charging::data::InMemoryUnitOfWork> demoStore(std::int64_t now)
 void MainWindow::initialize(QString password)
 {
     using namespace charging::data;
+    m_actions = {};
     m_service.reset(); // 服务引用仓储，须先释放。
-    m_store.reset();
+    if (!m_inMemory)
+        m_store.reset();
     const auto now = updateClock();
-    auto unavailable = [this, now](const QString &message) {
-        m_map->showMap(MapResult::failure(t06::ErrorCode::InvalidInput, message.toStdString()), now);
-        showStatus(message);
-    };
 
     QString path = "config/tariff.json";
     if (!QFileInfo::exists(path))
@@ -188,46 +196,150 @@ void MainWindow::initialize(QString password)
     if (!tariff.ok()) {
         if (!m_inMemory)
             m_mode->setText("MySQL  ·  未连接");
-        return unavailable(DisplayText::failure(tariff));
+        return clearPages(now, DisplayText::failure(tariff));
     }
 
     if (m_inMemory) {
-        m_store = m_demo ? demoStore(now) : std::make_unique<InMemoryUnitOfWork>();
+        if (!m_store)
+            m_store = m_demo ? demoStore(now) : std::make_unique<InMemoryUnitOfWork>();
     } else {
         if (password.isNull()) {
             m_mode->setText("MySQL  ·  未连接");
-            return unavailable("请点击右上角“连接数据库”，输入密码后查看站点。");
+            return clearPages(now, "请点击右上角“连接数据库”，输入密码后查看站点。");
         }
         auto connection = MySqlUnitOfWork::create(DatabaseConnectionConfig::fromEnvironment(), password);
         password.clear();
         if (!connection.ok()) {
             m_mode->setText("MySQL  ·  连接失败");
-            return unavailable("连接失败，请检查数据库服务、驱动和账号设置后重新连接。");
+            return clearPages(now, "连接失败，请检查数据库服务、驱动和账号设置后重新连接。");
         }
         m_store = std::move(*connection);
     }
     m_service.emplace(*m_store, *tariff);
-    refreshMap();
+    m_actions = OrderActions::from(*m_service);
+    clearPages(now, "正在读取站点与预约…");
+    refreshPagesAt(now);
 }
 
-void MainWindow::refreshMap()
+void MainWindow::setupOrders()
 {
-    const auto now = updateClock();
-    if (!m_service)
+    m_reservations = new ReservationPage;
+    m_billing = new BillingPage;
+    m_tabs->addTab(m_reservations, "时段预约");
+    m_tabs->addTab(m_billing, "计费明细");
+    connect(m_reservations, &ReservationPage::validationFailed, this, &MainWindow::showStatus);
+    connect(m_reservations, &ReservationPage::refreshRequested, this, &MainWindow::refreshPages);
+    connect(m_billing, &BillingPage::refreshRequested, this, &MainWindow::refreshPages);
+    connect(m_reservations, &ReservationPage::selectionChanged, m_billing, &BillingPage::selectOrder);
+    connect(m_reservations, &ReservationPage::reserveRequested, this,
+            [this](qint64 charger, const QString &plate, qint64 start, qint64 end) {
+        if (!m_service)
+            return;
+        const auto now = updateClock();
+        if (end <= now)
+            return showStatus("预约结束时间必须晚于当前业务时间。");
+        const auto result = m_service->reserve(charger, plate.toStdString(), start, end, now);
+        if (!result.ok()) {
+            refreshPagesAt(now);
+            return showError("提交预约", result);
+        }
+        const bool loaded = refreshPagesAt(now, *result);
+        showStatus(QString("预约 #%1 已提交。").arg(*result)
+                   + (loaded ? "" : "列表刷新失败，请刷新记录，勿重复提交。"));
+    });
+    connect(m_reservations, &ReservationPage::cancelRequested, this, [this](qint64 id) {
+        runAction("取消预约", m_actions.cancel, id);
+    });
+    connect(m_reservations, &ReservationPage::checkInRequested, this, [this](qint64 id) {
+        runAction("签到", m_actions.checkIn, id);
+    });
+    connect(m_billing, &BillingPage::startRequested, this, [this](qint64 id) {
+        runAction("开始充电", m_actions.startCharging, id);
+    });
+    connect(m_billing, &BillingPage::settleRequested, this, [this](qint64 id) {
+        if (!id || !m_actions.finishAndSettle)
+            return;
+        const auto now = updateClock();
+        const auto result = m_actions.finishAndSettle(id, now);
+        if (!result.ok()) {
+            refreshPagesAt(now);
+            return showError("结束并结算", result);
+        }
+        const bool loaded = refreshPagesAt(now, id, &*result);
+        showStatus(QString("预约 #%1 已结算。").arg(id)
+                   + (loaded ? "" : "列表刷新失败，请重新加载账单。"));
+    });
+    connect(m_billing, &BillingPage::billRequested, this, [this](qint64 id) {
+        if (!m_actions.getBill)
+            return m_billing->clearBill("当前数据服务暂不支持查询历史账单。");
+        const auto result = m_actions.getBill(id);
+        if (result.ok())
+            m_billing->showBill(*result);
+        else
+            m_billing->clearBill("读取账单失败：" + DisplayText::failure(result));
+    });
+}
+
+void MainWindow::runAction(const QString &name, const OrderActions::Action &action, qint64 id)
+{
+    if (!id || !action)
         return;
-    auto result = loadMap(*m_service, now);
-    if (!m_inMemory) {
-        const bool failed = result.error == t06::ErrorCode::DatabaseFailure;
-        m_mode->setText(failed ? "MySQL  ·  查询失败" : "MySQL  ·  已连接");
-        if (failed)
-            result.message = "读取站点或预约失败，请检查数据库连接和表结构后重新连接。";
-    }
-    m_map->showMap(result, now);
-    if (result.ok())
-        showStatus(QString("已加载 %1 个充电桩，预约信息更新于 %2。")
-                       .arg(result->size()).arg(m_time->text()));
-    else
-        showError("加载地图", result);
+    const auto now = updateClock();
+    const auto result = action(id, now);
+    const bool loaded = refreshPagesAt(now, id);
+    if (!result.ok())
+        return showError(name, result);
+    showStatus(QString("预约 #%1 %2成功。").arg(id).arg(name)
+               + (loaded ? "" : "刷新失败，请重新加载。"));
+}
+
+void MainWindow::clearPages(std::int64_t now, const QString &message)
+{
+    m_map->showMap(MapResult::failure(t06::ErrorCode::InvalidInput, message.toStdString()), now);
+    m_reservations->showOrders({}, {}, now, 0, false, false);
+    m_billing->showOrders({}, {}, 0, false, false);
+    m_billing->clearBill(message);
+    showStatus(message);
+}
+
+void MainWindow::refreshPages()
+{
+    refreshPagesAt(updateClock());
+}
+
+bool MainWindow::refreshPagesAt(std::int64_t now, qint64 preferred, const t06::Bill *settled)
+{
+    if (!m_service)
+        return false;
+    auto failed = [this, now](const auto &result) {
+        if (!m_inMemory && result.error == t06::ErrorCode::DatabaseFailure) {
+            m_mode->setText("MySQL  ·  查询失败");
+            clearPages(now, "读取站点或预约失败，请检查数据库连接和表结构后重新连接。");
+        } else {
+            clearPages(now, DisplayText::failure(result));
+        }
+        return false;
+    };
+    const auto chargers = m_service->listChargers();
+    if (!chargers.ok())
+        return failed(chargers);
+    const auto orders = m_service->listReservations();
+    if (!orders.ok())
+        return failed(orders);
+    const auto cards = buildMap(*chargers, *orders, now);
+    if (!cards.ok())
+        return failed(cards);
+    if (!m_inMemory)
+        m_mode->setText("MySQL  ·  已连接");
+
+    m_map->showMap(cards, now);
+    m_reservations->showOrders(*cards, *orders, now, preferred ? preferred : m_reservations->selectedId(),
+                               bool(m_actions.checkIn), bool(m_actions.cancel));
+    m_billing->showOrders(*cards, *orders, preferred ? preferred : m_billing->selectedId(),
+                          bool(m_actions.startCharging), bool(m_actions.finishAndSettle), settled);
+    showStatus(QString("已加载 %1 个充电桩、%2 笔预约，更新于 %3。")
+                   .arg(cards->size()).arg(orders->size()).arg(m_time->text()));
+    return true;
 }
 
 void MainWindow::showStatus(const QString &message)
