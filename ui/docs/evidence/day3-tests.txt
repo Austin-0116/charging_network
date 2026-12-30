@@ -1,0 +1,41 @@
+D3 UI | Qt 6.12.1 / MinGW 15.1 / MySQL 8.4.13 | 2026-12-30
+ctest --test-dir ui/build/day3 --output-on-failure
+Internal ctest changing into directory: D:/charging_network/ui/build/day3
+Test project D:/charging_network/ui/build/day3
+    Start 1: data_tests
+1/6 Test #1: data_tests .......................   Passed    0.08 sec
+    Start 2: core_tests
+2/6 Test #2: core_tests .......................   Passed    0.01 sec
+    Start 3: charging_data_d2_unit_tests
+3/6 Test #3: charging_data_d2_unit_tests ......   Passed    0.08 sec
+    Start 4: charging_data_d2_mysql_tests
+4/6 Test #4: charging_data_d2_mysql_tests .....   Passed    0.14 sec
+    Start 5: ui_map_tests
+5/6 Test #5: ui_map_tests .....................   Passed    0.34 sec
+    Start 6: ui_order_tests
+6/6 Test #6: ui_order_tests ...................   Passed    0.33 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =   1.00 sec
+
+Selected lines from Testing/Temporary/LastTest.log
+core_tests: 31 组, 384 项断言, 0 项失败
+charging_data D2 tests: PASS (99 checks)
+mysql_version=8.4.13
+after_cleanup: charger=8 idle=8 reservation=0 fee_line=0 work_order=0
+charging_data D2 MySQL integration: PASS (26/26 checks)
+PASS map model, 8 chargers, refresh, error recovery and window
+PASS InMemory UI: validation, reserve, conflict #1, map, billing selection, overnight booking
+PASS UI contract fixture: six statuses, action ids, error, settlement, bill lookup, missing lines, integer cents
+
+ui_order_tests.exe --write-test-db -platform offscreen --screenshots <output-dir>
+PASS MySQL UI: validation, reserve, conflict #4, map, billing selection, overnight booking
+PASS UI contract fixture: six statuses, action ids, error, settlement, bill lookup, missing lines, integer cents
+
+Readback from disposable charging_network_ui_test after UI test
+id	charger_id	status	minutes	buffer_minutes
+4	1	Pending	60	10
+5	3	Pending	30	10
+fee_rows
+0

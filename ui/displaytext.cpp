@@ -1,10 +1,19 @@
 #include "displaytext.h"
 #include <QRegularExpression>
 #include <QTimeZone>
+#include <limits>
+
+QString DisplayText::yuan(t06::Money amount)
+{
+    const auto cents = amount.cents();
+    return QString("%1.%2 元").arg(cents / 100).arg(cents % 100, 2, 10, QChar('0'));
+}
 
 QDateTime DisplayText::businessTime(std::int64_t minute)
 {
     static const QTimeZone zone("Asia/Shanghai");
+    if (minute < 0 || minute > std::numeric_limits<qint64>::max() / 60000)
+        return {};
     return QDateTime::fromSecsSinceEpoch(minute * 60, zone);
 }
 

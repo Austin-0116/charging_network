@@ -4,6 +4,7 @@
 #include <QString>
 
 namespace DisplayText {
+QString yuan(t06::Money amount);
 QDateTime businessTime(std::int64_t minute);
 QString reservationTime(const t06::ReservationRecord &record, std::int64_t now);
 
