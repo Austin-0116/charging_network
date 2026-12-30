@@ -22,7 +22,8 @@ public:
     InMemoryUnitOfWork();
     // 自定义夹具：chargers 原顺序即 id 排序；reservations 可为空。
     explicit InMemoryUnitOfWork(std::vector<t06::ChargerRecord> chargers,
-                                std::vector<t06::ReservationRecord> reservations = {});
+                                std::vector<t06::ReservationRecord> reservations = {},
+                                std::vector<t06::WorkOrder> workOrders = {});
     ~InMemoryUnitOfWork() override = default;
 
     InMemoryUnitOfWork(const InMemoryUnitOfWork &) = delete;
@@ -47,10 +48,24 @@ public:
     listActiveReservationsForChargerForUpdate(std::int64_t chargerId) override;
     t06::Result<std::int64_t> insertReservation(const t06::ReservationRecord &record) override;
 
+    t06::Result<t06::ReservationRecord> getReservation(std::int64_t reservationId) override;
+    t06::Result<void> updateReservation(const t06::ReservationRecord &record) override;
+    t06::Result<void> updateChargerState(std::int64_t chargerId, t06::ChargerState state) override;
+    t06::Result<void> insertFeeLines(std::int64_t reservationId,
+                                     const std::vector<t06::FeeLine> &lines) override;
+    t06::Result<std::vector<t06::FeeLine>> listFeeLines(std::int64_t reservationId) override;
+    t06::Result<std::vector<t06::WorkOrder>> listWorkOrders() override;
+
 private:
+    struct FeeLineRow {
+        std::int64_t reservationId = 0;
+        t06::FeeLine line;
+    };
     struct Snapshot {
         std::vector<t06::ChargerRecord> chargers;
         std::vector<t06::ReservationRecord> reservations;
+        std::vector<FeeLineRow> feeLines;
+        std::vector<t06::WorkOrder> workOrders;
         std::int64_t nextReservationId = 1;
     };
 
@@ -59,6 +74,8 @@ private:
     mutable std::mutex mutex_;
     std::vector<t06::ChargerRecord> chargers_;
     std::vector<t06::ReservationRecord> reservations_;
+    std::vector<FeeLineRow> feeLines_;
+    std::vector<t06::WorkOrder> workOrders_;
     std::int64_t nextReservationId_ = 1;
     bool inTransaction_ = false;
     std::optional<Snapshot> snapshot_;

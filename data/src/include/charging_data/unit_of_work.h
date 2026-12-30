@@ -55,6 +55,22 @@ public:
     // record.id 被忽略，由实现返回新分配的 id（MySQL AUTO_INCREMENT；InMemory 递增）。
     // record.status / bufferMinutes / createdAt 按调用方给的值写入，不做默认化。
     virtual t06::Result<std::int64_t> insertReservation(const t06::ReservationRecord &record) = 0;
+
+    // D3：按 id 获取预约（不存在返回 ReservationNotFound）。只读，不隐式回收。
+    virtual t06::Result<t06::ReservationRecord> getReservation(std::int64_t reservationId) = 0;
+
+    // 以下写方法只允许在活动事务内调用，否则返回 DatabaseFailure。
+    // 修改预约的整账字段（状态/签到/充电开始/结算金额/快照等）；id 不存在返回 ReservationNotFound。
+    virtual t06::Result<void> updateReservation(const t06::ReservationRecord &record) = 0;
+    // 只改充电桩状态，不改其他字段。
+    virtual t06::Result<void> updateChargerState(std::int64_t chargerId, t06::ChargerState state) = 0;
+    // 为一张预约一次写入固定三条费用行（line_no 1/2/3）；失败返回 DatabaseFailure。
+    virtual t06::Result<void> insertFeeLines(std::int64_t reservationId,
+                                             const std::vector<t06::FeeLine> &lines) = 0;
+    // 读取费用行，按 line_no 升序；可只读调用。
+    virtual t06::Result<std::vector<t06::FeeLine>> listFeeLines(std::int64_t reservationId) = 0;
+    // 读取全部工单，按 priority DESC、reportedAt ASC、id ASC 排序；可只读调用。
+    virtual t06::Result<std::vector<t06::WorkOrder>> listWorkOrders() = 0;
 };
 
 } // namespace charging::data

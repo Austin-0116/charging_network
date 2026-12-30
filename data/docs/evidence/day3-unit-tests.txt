@@ -1,0 +1,91 @@
+T06 D3 InMemory unit tests raw output
+utc=2026-12-30T01:59:39.185Z
+
+[PASS] fresh service rebuilds empty active index and work-order heap
+[PASS] normal flow reserve succeeds
+[PASS] reserve success adds the new Pending id to the active index
+[PASS] startCharging on Pending fails with IllegalReservationState
+[PASS] checkIn one minute before the lead window returns OutsideCheckInWindow
+[PASS] failed checkIn/start leave reservation Pending and charger Idle
+[PASS] checkIn at the earliest boundary succeeds
+[PASS] checkIn atomically sets CheckedIn/checkedInAt=now and charger Reserved
+[PASS] second checkIn on CheckedIn is rejected
+[PASS] cancel after checkIn is rejected
+[PASS] startCharging before startAt returns OutsideChargingWindow
+[PASS] getBill before settlement returns IllegalReservationState
+[PASS] startCharging inside the reserved interval succeeds
+[PASS] startCharging writes Charging/chargingStartedAt and charger Charging
+[PASS] finishAndSettle in the charging start minute returns InvalidInput
+[PASS] invalid same-minute finish creates no fee lines or settlement fields
+[PASS] finishAndSettle after charging succeeds
+[PASS] 150000 Wh at 90 cents/kWh plus 10 overtime minutes = 13550 cents
+[PASS] settlement returns the persisted full-period peak slice
+[PASS] settlement returns fixed three fee lines with zero holiday premium kept
+[PASS] reservation persists Completed/UserFinish totals and snapshot
+[PASS] finishAndSettle releases charger to Idle in the same transaction
+[PASS] three fee lines are stored with line_no 1/2/3
+[PASS] getBill reads back the same slices, three lines and totals
+[PASS] settlement removes the Completed reservation from the active index
+[PASS] a later config change does not rewrite a settled bill
+[PASS] a Completed reservation cannot be settled a second time
+[PASS] getBill for an unknown reservation returns ReservationNotFound
+[PASS] reserve for cancellation succeeds
+[PASS] active index records Pending reservation under its charger
+[PASS] Pending reservation can be cancelled
+[PASS] cancel writes Cancelled/UserCancel with no charges
+[PASS] cancel leaves charger Idle and creates no fee lines
+[PASS] cancel removes the reservation from the active index
+[PASS] cancelling an already Cancelled reservation is rejected
+[PASS] getBill for Cancelled reservation returns IllegalReservationState
+[PASS] cancelled time slot can be reserved again
+[PASS] all D3 write/read APIs reject non-positive reservation ids
+[PASS] all D3 write APIs return ReservationNotFound for unknown ids
+[PASS] expireOverdue rejects negative now
+[PASS] three expiry fixtures reserved
+[PASS] CheckedIn fixture reaches Reserved
+[PASS] Charging fixture reaches Charging state
+[PASS] three active fixtures are indexed before expiry
+[PASS] expireOverdue returns success at endAt boundary
+[PASS] Pending expires at now==endAt with closedAt/Expired reason
+[PASS] CheckedIn expiry writes Expired and releases Reserved charger to Idle
+[PASS] expireOverdue never auto-finishes a Charging reservation
+[PASS] expiry removes expired ids from the active index but keeps Charging
+[PASS] cancel after expiry rejection uses the recycled status, not Pending
+[PASS] finishAndSettle reports DatabaseFailure on charger-state failure
+[PASS] failed settlement is fully rolled back on charger-state failure
+[PASS] failed settlement leaves active index intact on charger-state failure
+[PASS] retry after rollback succeeds on charger-state failure
+[PASS] retry produces one clean Completed settlement on charger-state failure
+[PASS] finishAndSettle reports DatabaseFailure on fee-line failure
+[PASS] failed settlement is fully rolled back on fee-line failure
+[PASS] failed settlement leaves active index intact on fee-line failure
+[PASS] retry after rollback succeeds on fee-line failure
+[PASS] retry produces one clean Completed settlement on fee-line failure
+[PASS] finishAndSettle reports DatabaseFailure on fee-line exception
+[PASS] failed settlement is fully rolled back on fee-line exception
+[PASS] failed settlement leaves active index intact on fee-line exception
+[PASS] retry after rollback succeeds on fee-line exception
+[PASS] retry produces one clean Completed settlement on fee-line exception
+[PASS] finishAndSettle reports DatabaseFailure on commit failure
+[PASS] failed settlement is fully rolled back on commit failure
+[PASS] failed settlement leaves active index intact on commit failure
+[PASS] retry after rollback succeeds on commit failure
+[PASS] retry produces one clean Completed settlement on commit failure
+[PASS] two chargers reserve the same plate and slot
+[PASS] plate index maps one plate to a set of both active ids
+[PASS] charger index maps each charger to its active reservation id
+[PASS] cancel removes only its own id from the plate/charger indexes
+[PASS] finish removes the final active id from both indexes
+[PASS] a pending reservation is in the charger index before rebuild
+[PASS] expireOverdue rebuild removes expired ids from the active index
+[PASS] new service starts from an empty database index
+[PASS] insert an active reservation directly to simulate database change
+[PASS] existing in-memory index does not automatically see out-of-band DB write
+[PASS] explicit rebuildIndexes loads active reservations from database
+[PASS] constructing a fresh service rebuilds the same active reservation index
+[PASS] work-order heap contains exactly the five Open fixtures
+[PASS] max heap order is priority DESC, reportedAt ASC, id ASC
+[PASS] listWorkOrders returns persisted rows sorted for display including Done
+[PASS] rebuildIndexes retains only Open orders in the heap
+[PASS] fresh service rebuilds the work-order heap from stored rows
+charging_data D3 tests: PASS (87 checks)

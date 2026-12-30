@@ -70,3 +70,25 @@ endif()
 add_test(NAME charging_data_d2_mysql_tests
          COMMAND charging_data_d2_mysql_tests ${CMAKE_CURRENT_SOURCE_DIR}/../config/tariff.json)
 set_tests_properties(charging_data_d2_mysql_tests PROPERTIES SKIP_RETURN_CODE 77)
+
+
+add_executable(charging_data_d3_unit_tests tests/d3_tests.cpp)
+target_link_libraries(charging_data_d3_unit_tests PRIVATE charging_data)
+if(MSVC)
+    target_compile_options(charging_data_d3_unit_tests PRIVATE /W4)
+else()
+    target_compile_options(charging_data_d3_unit_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME charging_data_d3_unit_tests
+         COMMAND charging_data_d3_unit_tests ${CMAKE_CURRENT_SOURCE_DIR}/../config/tariff.json)
+
+add_executable(charging_data_d3_mysql_tests tests/mysql_d3_tests.cpp)
+target_link_libraries(charging_data_d3_mysql_tests PRIVATE charging_data)
+if(MSVC)
+    target_compile_options(charging_data_d3_mysql_tests PRIVATE /W4)
+else()
+    target_compile_options(charging_data_d3_mysql_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME charging_data_d3_mysql_tests
+         COMMAND charging_data_d3_mysql_tests ${CMAKE_CURRENT_SOURCE_DIR}/../config/tariff.json)
+set_tests_properties(charging_data_d3_mysql_tests PROPERTIES SKIP_RETURN_CODE 77)
