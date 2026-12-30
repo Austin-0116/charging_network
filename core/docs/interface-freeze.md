@@ -13,6 +13,7 @@
 | 2026-12-28 | 变更 1：`finishAndSettle` 同分钟口径统一——**要求 `now > chargingStartedAt`**，`now <= chargingStartedAt` 由 `validateFinishAndSettle` 直接返回 `InvalidInput`，与 `buildEnergySlices` 的 `finishAt > chargingStartedAt` 一致；同一分钟开始又结束不进入 0 分钟切片计算 | B 发现矛盾并推荐，A 定稿；B 不在 data 层绕开 |
 | 2026-12-28 | 变更 2（评审整改）：A-1 `PricingStrategy::price` 改为返回 `Result<EnergyCharge>`，`buildBill` 检查 `ok()` 并用 `checkedAdd` 汇总总额/费用行，溢出返回 `Overflow`，全链路不抛异常；A-2 补回 `TimeRange::create`；A-3 同步 §5 实际签名（`computeOvertimePenalty`、`buildBill`）、§10 完整源文件清单与测试结果（23 组、305 项断言），并注明 D2–D4 已提前实现、D1 只验收基线；A-4 `validateReservationRecord` 拒绝 `endAt + bufferMinutes` 溢出并返回 `Overflow`，`makeCharger` 拒绝 `ratedPowerW <= 0` | A 依评审整改；同步 B、C 知悉 |
 | 2026-12-29 | D2 验收：接口无变更；补齐 D2 不变式测试（仅 `Idle` 可签到、未来预约不改桩状态、维修桩回空闲只走工单、无权改状态不产生副作用、Charger 功率来自桩记录）与冲突真值表 C01–C19 逐行断言，自测更新为 **31 组、384 项断言** | A 提交；B、C 知悉 |
+| 2026-12-30 | D3 验收：接口无变更；核对充电切片、`PricingStrategy`/`TimeOfUsePricingStrategy`、超时罚款与 `buildBill`，补逐片舍入错误口径对照（46≠45）、跨天峰谷切片精确预期（39420=37800+1620）、跨午夜罚款、切片溢出与空切片用例，自测更新为 **31 组、419 项断言** | A 提交；B、C 知悉 |
 
 ## 1. 通用口径（三条线一致）
 
@@ -87,7 +88,7 @@ C 用 `Result::message` 直接显示中文，不向用户暴露英文枚举名�
 | D3 | `Result<Bill> buildBill(const vector<EnergySlice>&, const PenaltyResult&, const PricingStrategy&)` | 拼固定三行账单并核对行和；计价失败原样向上返回，总额或行合计溢出返回 `Overflow`，不抛异常 |
 | D4 | `WorkOrderHigherPriority` / 堆顶校验 / 活跃哈希索引 | 仅堆顶可完成；同车牌多条活跃单 |
 
-**冲突真值表见 `docs/conflict-truth-table.md`**，为 D2 `findConflict` 的验收依据。
+**冲突真值表见 `docs/conflict-truth-table.md`**，为 D2 `findConflict` 的验收依据；**D3 切片/计价/罚款验收记录见 `docs/d3-verification.md`**。
 
 **金额公式（D3 冻结）**：`energyWh = ratedPowerW × chargingMinutes / 60`（整数除法）；
 `N = Σ(wh_i × rate_i × percent_i)`，`energyCents = (N + 50000) / 100000`；
@@ -198,7 +199,7 @@ core/tests/test_work_order.cpp
 add_subdirectory(core)
 ```
 
-`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})` 已暴露 core/ 目录本身，`charging_data` 链 `charging_core` 即可 `#include "core.h"`。当前自测结果：**31 组、384 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
+`core_tests` 直接 `target_link_libraries(core_tests PRIVATE charging_core)`；`charging_core` 的 `target_include_directories(... PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})` 已暴露 core/ 目录本身，`charging_data` 链 `charging_core` 即可 `#include "core.h"`。当前自测结果：**31 组、419 项断言全部通过**（`g++ -std=c++17 -O2 -Wall -Wextra -pedantic -Werror` 零警告；D1 基线时为 6 组、82 项断言）。
 
 ## 11. 三方确认结果（2026-12-28，已全部确认）
 

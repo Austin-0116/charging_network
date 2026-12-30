@@ -48,6 +48,13 @@ void runPricingTests() {
             CHECK_EQ(charge->energyCents.cents(), 45);
             CHECK_EQ(charge->energyBaseCents.cents(), 45);
             CHECK_EQ(charge->holidayPremiumCents.cents(), 0);
+            // 错误口径对照：逐片先舍入再相加会得到 46 分，必须与整单一次舍入的 45 分不同
+            std::int64_t perSliceRounded = 0;
+            for (const EnergySlice &s : slices) {
+                perSliceRounded += (s.wh * s.rateCentsPerKwh * s.holidayPercent + 50000) / 100000;
+            }
+            CHECK_EQ(perSliceRounded, 46);
+            CHECK(perSliceRounded != charge->energyCents.cents());
         }
     }
     // 普通 500Wh×45 + 节假日 500Wh×45×120%：N=4,950,000 -> 50 分 = 基础 45 + 加价 5
@@ -125,6 +132,21 @@ void runPricingTests() {
             CHECK_EQ(slices[3].rateCentsPerKwh, 45);
             CHECK_EQ(slices[2].holidayName, std::string(""));
             CHECK_EQ(converter.toLocal(slices[2].startAt).dateString(), std::string("2026-10-02"));
+            // 逐片精确预期：起止、Wh、峰谷名称与节假日名称
+            CHECK_EQ(slices[0].wh, 20000);   // 10min * 120kW
+            CHECK_EQ(slices[1].wh, 120000);  // 60min
+            CHECK_EQ(slices[2].wh, 960000);  // 480min
+            CHECK_EQ(slices[3].wh, 20000);   // 10min
+            CHECK_EQ(slices[0].bandName, std::string("平段"));
+            CHECK_EQ(slices[1].bandName, std::string("峰段"));
+            CHECK_EQ(slices[2].bandName, std::string("谷段"));
+            CHECK_EQ(slices[3].bandName, std::string("平段"));
+            CHECK_EQ(slices[0].holidayName, std::string("国庆"));
+            CHECK_EQ(slices[1].holidayName, std::string("国庆"));
+            CHECK_EQ(slices[0].startAt, start);
+            CHECK_EQ(slices[1].startAt, converter.toEpoch(LocalMinute{2026, 10, 1, 23 * 60}));
+            CHECK_EQ(slices[1].endAt, converter.toEpoch(LocalMinute{2026, 10, 2, 0}));
+            CHECK_EQ(slices[3].endAt, finish);
         }
         // 节假日倍率只作用于 10-01 的切片，不放大普通日切片
         Result<EnergyCharge> chargeResult = TimeOfUsePricingStrategy{}.price(slices);
@@ -133,12 +155,32 @@ void runPricingTests() {
             const EnergyCharge &charge = *chargeResult;
             CHECK(charge.energyCents > charge.energyBaseCents);
             CHECK(charge.holidayPremiumCents == charge.energyCents - charge.energyBaseCents);
+            // 整单一次舍入的精确预期：
+            // N = 20000*45*120 + 120000*60*120 + 960000*30*100 + 20000*45*100
+            //   = 3,942,000,000 -> (N+50000)/100000 = 39420 分
+            // 基础分子 3,780,000,000 -> 37800 分；加价 = 39420 - 37800 = 1620 分
+            CHECK_EQ(charge.totalWh, 1120000);
+            CHECK_EQ(charge.energyCents.cents(), 39420);
+            CHECK_EQ(charge.energyBaseCents.cents(), 37800);
+            CHECK_EQ(charge.holidayPremiumCents.cents(), 1620);
         }
     }
 
     CHECK(buildEnergySlices(start, start, 120000, config).error == ErrorCode::InvalidInput);
     CHECK(buildEnergySlices(start, finish, 120000, TariffConfig{}).error ==
           ErrorCode::InvalidInput);
+    CHECK(buildEnergySlices(start, finish, -1, config, converter).error ==
+          ErrorCode::InvalidInput);
+    // 电量分子溢出必须返回 Overflow，不静默截断
+    const Result<std::vector<EnergySlice>> huge = buildEnergySlices(
+        0, 5000000000LL, std::numeric_limits<int>::max(), config, converter);
+    CHECK(huge.error == ErrorCode::Overflow);
+
+    // 非空才保留：功率极低、时长不足 1 分钟时向下取整为 0，不产生 0Wh 切片
+    const Result<std::vector<EnergySlice>> tiny = buildEnergySlices(
+        start, start + 1, 1, config, converter);
+    CHECK(tiny.ok());
+    if (tiny.ok()) CHECK(tiny->empty());
 }
 
 }  // namespace test
