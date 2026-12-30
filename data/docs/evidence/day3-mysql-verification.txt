@@ -1,0 +1,53 @@
+T06 D3 real MySQL verification raw log
+started_at_local=2026-12-30 09:59:09
+os=Windows; Qt 6.12.1 MinGW 64-bit; g++ 15.1.0; CMake 3.30.5; MySQL Community Server 8.4.13
+target=127.0.0.1:3306/charging_network user=t06_app password_source=one-shot runtime T06_DB_PASSWORD (not logged)
+command=charging_data_d3_mysql_tests.exe D:/charging_network/config/tariff.json
+T06 D3 real MySQL integration
+[PASS] admin connection can count four tables
+baseline: charger=8 idle=8 reservation=3 fee_line=0 work_order=0
+[PASS] baseline has 8 chargers and all 8 are Idle
+[PASS] target chargers 1/2/4 have no pre-existing reservations to disturb
+NOTE: pre-existing reservations remain untouched (baseline reservation=3); only D3IT rows are cleaned
+fixed_now=29976599 start=29976609 end=29976729 charging_start=29976614 finish=29976744 grace=10
+[PASS] charger 1 is the seed Idle fast charger before the run
+[PASS] core expected bill has a positive overstay penalty after grace
+[PASS] real MySQL reserve creates the D3 reservation id
+created_reservation_id=10
+[PASS] reserved reservation is Pending; charger remains Idle before check-in
+[PASS] real MySQL checkIn at now succeeds
+[PASS] checkIn commits CheckedIn/checked_in_at and charger Reserved
+[PASS] real MySQL startCharging succeeds
+[PASS] startCharging commits Charging/charging_started_at and charger Charging
+[PASS] fee-line insert failure rolls back a real MySQL transaction
+[PASS] admin can count fee lines after injected fee-line failure
+[PASS] after fee-line failure reservation stays Charging, charger Charging and no fee lines exist
+[PASS] commit failure returns DatabaseFailure and leaves no active transaction
+[PASS] admin can count fee lines after injected commit failure
+[PASS] commit failure rolls back Completed/Idle/fee-line writes on real MySQL
+[PASS] finishAndSettle succeeds on real MySQL after rollback retry
+[PASS] real MySQL settlement equals the core-computed bill with penalty
+[PASS] real reservation row stores Completed/UserFinish totals and JSON snapshot
+[PASS] successful settlement sets charger 1 to Idle in the same transaction
+[PASS] getBill reads back the same three fee lines and slices from MySQL
+[PASS] admin SELECT COUNT/SUM/total succeeds for the settled bill
+[PASS] SQL check: 3 fee_line rows, SUM(amount_cents) equals reservation.total_cents
+sql_after_settle: reservation_total=23425 fee_line_count=3 fee_line_sum=23425 energy_wh=260000 energy_cents=23400 penalty_cents=25
+sql_expected_line: line_no=1 kind=基础能源费 amount_cents=23400
+sql_expected_line: line_no=2 kind=节假日加价 amount_cents=0
+sql_expected_line: line_no=3 kind=超时罚款 amount_cents=25
+expected_slice: [29976614,29976744) wh=260000 rate=90 percent=100 band=峰电
+[PASS] after reconnecting with a fresh unit of work, saved bill totals/lines/slices are readable
+[PASS] reserve charger 2 for the real MySQL cancel flow
+[PASS] cancel on MySQL writes Cancelled/UserCancel, leaves charger 2 Idle and no charges
+[PASS] second cancel of the MySQL Cancelled row returns IllegalReservationState
+[PASS] cancelled MySQL reservation writes zero fee lines
+[PASS] reserve charger 4 with an already-ended window for expiry
+[PASS] expireOverdue on MySQL expires the overdue Pending and keeps charger 4 Idle
+[PASS] cancel after committed expiry rejects the expired reservation
+sql_cleanup=DELETE D3IT fee_line affected=3 reservation affected=3 charger reset=0
+[PASS] cleanup deletes D3IT fee lines then reservations and resets charger states
+[PASS] admin can count tables after cleanup
+[PASS] after cleanup all counts equal the original baseline; pre-existing rows are untouched
+after_cleanup: charger=8 idle=8 reservation=3 fee_line=0 work_order=0
+charging_data D3 MySQL integration: PASS (35/35 checks)

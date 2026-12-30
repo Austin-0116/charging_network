@@ -529,6 +529,20 @@ public:
         return result;
     }
 
+    t06::Result<ReservationRecord> getReservation(std::int64_t reservationId) override
+    { return inner_.getReservation(reservationId); }
+    t06::Result<void> updateReservation(const ReservationRecord &record) override
+    { return inner_.updateReservation(record); }
+    t06::Result<void> updateChargerState(std::int64_t chargerId, t06::ChargerState state) override
+    { return inner_.updateChargerState(chargerId, state); }
+    t06::Result<void> insertFeeLines(std::int64_t reservationId,
+                                      const std::vector<t06::FeeLine> &lines) override
+    { return inner_.insertFeeLines(reservationId, lines); }
+    t06::Result<std::vector<t06::FeeLine>> listFeeLines(std::int64_t reservationId) override
+    { return inner_.listFeeLines(reservationId); }
+    t06::Result<std::vector<t06::WorkOrder>> listWorkOrders() override
+    { return inner_.listWorkOrders(); }
+
 private:
     InMemoryUnitOfWork inner_;
     Injection injection_;

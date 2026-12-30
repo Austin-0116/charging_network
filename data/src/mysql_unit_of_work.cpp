@@ -25,11 +25,15 @@ using t06::ChargerRecord;
 using t06::ChargerState;
 using t06::CloseReason;
 using t06::ErrorCode;
+using t06::FeeKind;
+using t06::FeeLine;
 using t06::Money;
 using t06::ReservationRecord;
 using t06::ReservationStatus;
 using t06::Result;
 using t06::SiteType;
+using t06::WorkOrder;
+using t06::WorkOrderStatus;
 
 QString sqlSiteType(SiteType value)
 {
@@ -117,6 +121,31 @@ std::optional<CloseReason> parseCloseReason(const QString &text)
     if (text == QStringLiteral("UserCancel")) return CloseReason::UserCancel;
     if (text == QStringLiteral("FaultCancel")) return CloseReason::FaultCancel;
     if (text == QStringLiteral("Expired")) return CloseReason::Expired;
+    return std::nullopt;
+}
+
+QString sqlFeeKind(FeeKind value)
+{
+    switch (value) {
+        case FeeKind::EnergyBase: return QStringLiteral("EnergyBase");
+        case FeeKind::HolidayPremium: return QStringLiteral("HolidayPremium");
+        case FeeKind::OvertimePenalty: return QStringLiteral("OvertimePenalty");
+    }
+    return {};
+}
+
+std::optional<FeeKind> parseFeeKind(const QString &text)
+{
+    if (text == QStringLiteral("EnergyBase")) return FeeKind::EnergyBase;
+    if (text == QStringLiteral("HolidayPremium")) return FeeKind::HolidayPremium;
+    if (text == QStringLiteral("OvertimePenalty")) return FeeKind::OvertimePenalty;
+    return std::nullopt;
+}
+
+std::optional<WorkOrderStatus> parseWorkOrderStatus(const QString &text)
+{
+    if (text == QStringLiteral("Open")) return WorkOrderStatus::Open;
+    if (text == QStringLiteral("Done")) return WorkOrderStatus::Done;
     return std::nullopt;
 }
 
@@ -272,6 +301,75 @@ QString reservationColumns()
     return QStringLiteral("id, charger_id, plate, start_at, end_at, buffer_minutes, status, created_at, "
                           "checked_in_at, charging_started_at, closed_at, close_reason, energy_wh, "
                           "energy_cents, penalty_cents, total_cents, energy_snapshot_json");
+}
+
+Result<FeeLine> feeLineFromQuery(const QSqlQuery &query)
+{
+    const auto invalid = [](const QString &detail) {
+        return Result<FeeLine>::failure(
+            ErrorCode::DatabaseFailure,
+            (QStringLiteral("数据库 fee_line 表记录字段非法：") + detail).toStdString());
+    };
+    bool ok = false;
+    const int lineNo = query.value(0).toInt(&ok);
+    if (!ok || lineNo < 1 || lineNo > 3) return invalid(QStringLiteral("line_no"));
+    const std::optional<FeeKind> kind = parseFeeKind(query.value(1).toString());
+    if (!kind.has_value()) return invalid(QStringLiteral("kind"));
+    const QString description = query.value(2).toString();
+    if (description.trimmed().isEmpty()) return invalid(QStringLiteral("description"));
+    bool amountOk = false;
+    const qlonglong amount = query.value(3).toLongLong(&amountOk);
+    if (!amountOk || amount < 0) return invalid(QStringLiteral("amount_cents"));
+    FeeLine line;
+    line.lineNo = lineNo;
+    line.kind = *kind;
+    line.description = description.toStdString();
+    line.amountCents = Money(static_cast<std::int64_t>(amount));
+    return Result<FeeLine>::success(std::move(line));
+}
+
+Result<WorkOrder> workOrderFromQuery(const QSqlQuery &query)
+{
+    const auto invalid = [](const QString &detail) {
+        return Result<WorkOrder>::failure(
+            ErrorCode::DatabaseFailure,
+            (QStringLiteral("数据库 work_order 表记录字段非法：") + detail).toStdString());
+    };
+    bool ok = false;
+    WorkOrder row;
+    const qlonglong id = query.value(0).toLongLong(&ok);
+    if (!ok || id <= 0) return invalid(QStringLiteral("id"));
+    row.id = static_cast<std::int64_t>(id);
+    const qlonglong chargerId = query.value(1).toLongLong(&ok);
+    if (!ok || chargerId <= 0) return invalid(QStringLiteral("charger_id"));
+    row.chargerId = static_cast<std::int64_t>(chargerId);
+    const qlonglong reportedAt = query.value(2).toLongLong(&ok);
+    if (!ok || reportedAt < 0) return invalid(QStringLiteral("reported_at"));
+    row.reportedAt = static_cast<std::int64_t>(reportedAt);
+    const int priority = query.value(3).toInt(&ok);
+    if (!ok || priority < 0) return invalid(QStringLiteral("priority"));
+    row.priority = priority;
+    const QVariant vip = query.value(4);
+    if (vip.isNull()) return invalid(QStringLiteral("vip_flag"));
+    const int vipValue = vip.toInt(&ok);
+    if (!ok || (vipValue != 0 && vipValue != 1)) return invalid(QStringLiteral("vip_flag"));
+    row.vipFlag = vipValue == 1;
+    row.reason = query.value(5).toString().toStdString();
+    if (row.reason.empty()) return invalid(QStringLiteral("reason"));
+    const std::optional<WorkOrderStatus> status = parseWorkOrderStatus(query.value(6).toString());
+    if (!status.has_value()) return invalid(QStringLiteral("status"));
+    row.status = *status;
+    const QVariant completedAt = query.value(7);
+    if (!completedAt.isNull()) {
+        const qlonglong value = completedAt.toLongLong(&ok);
+        if (!ok) return invalid(QStringLiteral("completed_at"));
+        row.completedAt = static_cast<std::int64_t>(value);
+    }
+    if ((row.status == WorkOrderStatus::Open && row.completedAt.has_value())
+        || (row.status == WorkOrderStatus::Done && !row.completedAt.has_value())) {
+        return invalid(QStringLiteral("status/completed_at"));
+    }
+    return Result<WorkOrder>::success(std::move(row));
 }
 
 } // namespace
@@ -695,6 +793,191 @@ Result<std::int64_t> MySqlUnitOfWork::insertReservation(const ReservationRecord 
         return Return::failure(ErrorCode::DatabaseFailure, "写入预约后未能取得有效的自增 id。");
     }
     return Return::success(static_cast<std::int64_t>(id));
+}
+
+Result<ReservationRecord> MySqlUnitOfWork::getReservation(std::int64_t reservationId)
+{
+    using Return = Result<ReservationRecord>;
+    if (!impl_->database.isOpen()) {
+        return Return::failure(ErrorCode::DatabaseFailure, "MySQL 连接已关闭。");
+    }
+    const QString sql = QStringLiteral("SELECT ") + reservationColumns()
+                        + QStringLiteral(" FROM reservation WHERE id = ?");
+    QSqlQuery query(impl_->database);
+    query.setForwardOnly(true);
+    QString errorText;
+    if (!execQuery(query, sql, QVariantList{int64Value(reservationId)},
+                   QStringLiteral("读取预约失败"), &errorText)) {
+        return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+    }
+    if (!query.next()) {
+        return Return::failure(ErrorCode::ReservationNotFound,
+                               "预约单不存在：#" + std::to_string(reservationId));
+    }
+    return reservationFromQuery(query);
+}
+
+Result<void> MySqlUnitOfWork::updateReservation(const ReservationRecord &record)
+{
+    using Return = Result<void>;
+    if (!impl_->inTransaction) {
+        return Return::failure(ErrorCode::DatabaseFailure, "更新预约必须在活动事务内调用。");
+    }
+    const Result<void> validation = t06::validateReservationRecord(record);
+    if (!validation.ok()) return validation;
+
+    const QString sql = QStringLiteral(
+        "UPDATE reservation SET charger_id = ?, plate = ?, start_at = ?, end_at = ?, "
+        "buffer_minutes = ?, status = ?, created_at = ?, checked_in_at = ?, "
+        "charging_started_at = ?, closed_at = ?, close_reason = ?, energy_wh = ?, "
+        "energy_cents = ?, penalty_cents = ?, total_cents = ?, energy_snapshot_json = ? "
+        "WHERE id = ?");
+    const QVariantList binds{
+        int64Value(record.chargerId),
+        QString::fromStdString(record.plate),
+        int64Value(record.startAt),
+        int64Value(record.endAt),
+        QVariant::fromValue<int>(record.bufferMinutes),
+        sqlReservationStatus(record.status),
+        int64Value(record.createdAt),
+        record.checkedInAt.has_value() ? int64Value(*record.checkedInAt) : QVariant(),
+        record.chargingStartedAt.has_value() ? int64Value(*record.chargingStartedAt) : QVariant(),
+        record.closedAt.has_value() ? int64Value(*record.closedAt) : QVariant(),
+        record.closeReason.has_value() ? QVariant(sqlCloseReason(*record.closeReason)) : QVariant(),
+        record.energyWh.has_value() ? int64Value(*record.energyWh) : QVariant(),
+        record.energyCents.has_value() ? int64Value(record.energyCents->cents()) : QVariant(),
+        record.penaltyCents.has_value() ? int64Value(record.penaltyCents->cents()) : QVariant(),
+        record.totalCents.has_value() ? int64Value(record.totalCents->cents()) : QVariant(),
+        record.energySnapshotJson.empty()
+            ? QVariant()
+            : QVariant::fromValue<QString>(QString::fromStdString(record.energySnapshotJson)),
+        int64Value(record.id),
+    };
+    QSqlQuery query(impl_->database);
+    QString errorText;
+    if (!execQuery(query, sql, binds, QStringLiteral("更新预约失败"), &errorText)) {
+        return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+    }
+    if (query.numRowsAffected() != 1) {
+        return Return::failure(ErrorCode::ReservationNotFound,
+                               "预约单不存在：#" + std::to_string(record.id));
+    }
+    return Return::success();
+}
+
+Result<void> MySqlUnitOfWork::updateChargerState(std::int64_t chargerId, ChargerState state)
+{
+    using Return = Result<void>;
+    if (!impl_->inTransaction) {
+        return Return::failure(ErrorCode::DatabaseFailure, "更新充电桩必须在活动事务内调用。");
+    }
+    const QString stateText = sqlChargerState(state);
+    if (stateText.isEmpty()) {
+        return Return::failure(ErrorCode::InvalidInput, "充电桩状态非法。");
+    }
+    QSqlQuery query(impl_->database);
+    QString errorText;
+    if (!execQuery(query, QStringLiteral("UPDATE charger SET state = ? WHERE id = ?"),
+                   QVariantList{QVariant(stateText), int64Value(chargerId)},
+                   QStringLiteral("更新充电桩状态失败"), &errorText)) {
+        return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+    }
+    if (query.numRowsAffected() != 1) {
+        return Return::failure(ErrorCode::ChargerNotFound,
+                               "充电桩不存在：#" + std::to_string(chargerId));
+    }
+    return Return::success();
+}
+
+Result<void> MySqlUnitOfWork::insertFeeLines(std::int64_t reservationId,
+                                              const std::vector<FeeLine> &lines)
+{
+    using Return = Result<void>;
+    if (!impl_->inTransaction) {
+        return Return::failure(ErrorCode::DatabaseFailure, "写入账单明细必须在活动事务内调用。");
+    }
+    if (lines.size() != 3) {
+        return Return::failure(ErrorCode::DatabaseFailure,
+                               "写入账单明细失败：每单必须固定写三条费用行。");
+    }
+    const QString sql = QStringLiteral(
+        "INSERT INTO fee_line (reservation_id, line_no, kind, description, amount_cents) "
+        "VALUES (?, ?, ?, ?, ?)");
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const FeeLine &line = lines[i];
+        if (line.lineNo != static_cast<int>(i) + 1) {
+            return Return::failure(ErrorCode::DatabaseFailure,
+                                   "写入账单明细失败：line_no 必须按 1、2、3 顺序提供。");
+        }
+        const QString kindText = sqlFeeKind(line.kind);
+        if (kindText.isEmpty()) {
+            return Return::failure(ErrorCode::DatabaseFailure,
+                                   "写入账单明细失败：费用类别非法。");
+        }
+        QSqlQuery query(impl_->database);
+        QString errorText;
+        const QVariantList binds{
+            int64Value(reservationId),
+            QVariant::fromValue<int>(line.lineNo),
+            QVariant(kindText),
+            QString::fromStdString(line.description),
+            int64Value(line.amountCents.cents()),
+        };
+        const QString context = QStringLiteral("写入账单明细失败（line_no=%1）").arg(line.lineNo);
+        if (!execQuery(query, sql, binds, context, &errorText)) {
+            return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+        }
+    }
+    return Return::success();
+}
+
+Result<std::vector<FeeLine>> MySqlUnitOfWork::listFeeLines(std::int64_t reservationId)
+{
+    using Return = Result<std::vector<FeeLine>>;
+    if (!impl_->database.isOpen()) {
+        return Return::failure(ErrorCode::DatabaseFailure, "MySQL 连接已关闭。");
+    }
+    const QString sql = QStringLiteral(
+        "SELECT line_no, kind, description, amount_cents FROM fee_line "
+        "WHERE reservation_id = ? ORDER BY line_no ASC");
+    QSqlQuery query(impl_->database);
+    query.setForwardOnly(true);
+    QString errorText;
+    if (!execQuery(query, sql, QVariantList{int64Value(reservationId)},
+                   QStringLiteral("读取账单明细失败"), &errorText)) {
+        return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+    }
+    std::vector<FeeLine> rows;
+    while (query.next()) {
+        const Result<FeeLine> row = feeLineFromQuery(query);
+        if (!row.ok()) return Return::failure(row.error, row.message);
+        rows.push_back(*row);
+    }
+    return Return::success(std::move(rows));
+}
+
+Result<std::vector<WorkOrder>> MySqlUnitOfWork::listWorkOrders()
+{
+    using Return = Result<std::vector<WorkOrder>>;
+    if (!impl_->database.isOpen()) {
+        return Return::failure(ErrorCode::DatabaseFailure, "MySQL 连接已关闭。");
+    }
+    const QString sql = QStringLiteral(
+        "SELECT id, charger_id, reported_at, priority, vip_flag, reason, status, completed_at "
+        "FROM work_order ORDER BY priority DESC, reported_at ASC, id ASC");
+    QSqlQuery query(impl_->database);
+    query.setForwardOnly(true);
+    QString errorText;
+    if (!execQuery(query, sql, {}, QStringLiteral("读取抢修工单失败"), &errorText)) {
+        return Return::failure(ErrorCode::DatabaseFailure, errorText.toStdString());
+    }
+    std::vector<WorkOrder> rows;
+    while (query.next()) {
+        const Result<WorkOrder> row = workOrderFromQuery(query);
+        if (!row.ok()) return Return::failure(row.error, row.message);
+        rows.push_back(*row);
+    }
+    return Return::success(std::move(rows));
 }
 
 } // namespace charging::data

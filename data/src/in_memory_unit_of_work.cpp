@@ -49,8 +49,10 @@ InMemoryUnitOfWork::InMemoryUnitOfWork()
 }
 
 InMemoryUnitOfWork::InMemoryUnitOfWork(std::vector<ChargerRecord> chargers,
-                                       std::vector<ReservationRecord> reservations)
-    : chargers_(std::move(chargers)), reservations_(std::move(reservations))
+                                       std::vector<ReservationRecord> reservations,
+                                       std::vector<t06::WorkOrder> workOrders)
+    : chargers_(std::move(chargers)), reservations_(std::move(reservations)),
+      workOrders_(std::move(workOrders))
 {
     std::int64_t largest = 0;
     for (const ReservationRecord &reservation : reservations_) {
@@ -129,7 +131,7 @@ Result<void> InMemoryUnitOfWork::beginTransaction()
     if (inTransaction_) {
         return Result<void>::failure(ErrorCode::DatabaseFailure, "InMemory 事务已处于活动状态");
     }
-    snapshot_ = Snapshot{chargers_, reservations_, nextReservationId_};
+    snapshot_ = Snapshot{chargers_, reservations_, feeLines_, workOrders_, nextReservationId_};
     inTransaction_ = true;
     return Result<void>::success();
 }
@@ -154,6 +156,8 @@ void InMemoryUnitOfWork::rollbackTransaction() noexcept
     if (snapshot_.has_value()) {
         chargers_ = std::move(snapshot_->chargers);
         reservations_ = std::move(snapshot_->reservations);
+        feeLines_ = std::move(snapshot_->feeLines);
+        workOrders_ = std::move(snapshot_->workOrders);
         nextReservationId_ = snapshot_->nextReservationId;
     }
     snapshot_.reset();
@@ -179,6 +183,9 @@ Result<ChargerRecord> InMemoryUnitOfWork::expireOverdueForCharger(
     std::lock_guard<std::mutex> lock(mutex_);
     if (!inTransaction_) {
         return Result<ChargerRecord>::failure(ErrorCode::DatabaseFailure, "过期回收必须在活动事务内调用");
+    }
+    if (now < 0) {
+        return Result<ChargerRecord>::failure(ErrorCode::InvalidInput, "业务时间 now 不能为负。");
     }
     const std::size_t index = findChargerIndex(chargerId);
     if (index == chargers_.size()) {
@@ -270,6 +277,111 @@ Result<std::int64_t> InMemoryUnitOfWork::insertReservation(const ReservationReco
         ++nextReservationId_;
     }
     return Result<std::int64_t>::success(stored.id);
+}
+
+Result<ReservationRecord> InMemoryUnitOfWork::getReservation(std::int64_t reservationId)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const ReservationRecord &reservation : reservations_) {
+        if (reservation.id == reservationId) {
+            return Result<ReservationRecord>::success(reservation);
+        }
+    }
+    return Result<ReservationRecord>::failure(
+        ErrorCode::ReservationNotFound, "预约单不存在：#" + std::to_string(reservationId));
+}
+
+Result<void> InMemoryUnitOfWork::updateReservation(const ReservationRecord &record)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!inTransaction_) {
+        return Result<void>::failure(ErrorCode::DatabaseFailure, "更新预约必须在活动事务内调用");
+    }
+    const Result<void> validation = t06::validateReservationRecord(record);
+    if (!validation.ok()) return validation;
+    for (ReservationRecord &reservation : reservations_) {
+        if (reservation.id == record.id) {
+            reservation = record;
+            return Result<void>::success();
+        }
+    }
+    return Result<void>::failure(
+        ErrorCode::ReservationNotFound, "预约单不存在：#" + std::to_string(record.id));
+}
+
+Result<void> InMemoryUnitOfWork::updateChargerState(std::int64_t chargerId, ChargerState state)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!inTransaction_) {
+        return Result<void>::failure(ErrorCode::DatabaseFailure, "更新充电桩必须在活动事务内调用");
+    }
+    const std::size_t index = findChargerIndex(chargerId);
+    if (index == chargers_.size()) {
+        return Result<void>::failure(ErrorCode::ChargerNotFound, chargerNotFoundMessage(chargerId));
+    }
+    chargers_[index].state = state;
+    return Result<void>::success();
+}
+
+Result<void> InMemoryUnitOfWork::insertFeeLines(std::int64_t reservationId,
+                                                 const std::vector<t06::FeeLine> &lines)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!inTransaction_) {
+        return Result<void>::failure(ErrorCode::DatabaseFailure, "写入账单明细必须在活动事务内调用");
+    }
+    bool reservationExists = false;
+    for (const ReservationRecord &reservation : reservations_) {
+        if (reservation.id == reservationId) { reservationExists = true; break; }
+    }
+    if (!reservationExists) {
+        return Result<void>::failure(
+            ErrorCode::ReservationNotFound, "预约单不存在：#" + std::to_string(reservationId));
+    }
+    if (lines.size() != 3) {
+        return Result<void>::failure(ErrorCode::DatabaseFailure,
+                                     "写入账单明细失败：每单必须固定写三条费用行。");
+    }
+    for (const FeeLineRow &existing : feeLines_) {
+        if (existing.reservationId == reservationId) {
+            return Result<void>::failure(ErrorCode::DatabaseFailure,
+                                         "写入账单明细失败：该预约已存在费用行。");
+        }
+    }
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const t06::FeeLine &line = lines[i];
+        if (line.lineNo != static_cast<int>(i) + 1) {
+            return Result<void>::failure(ErrorCode::DatabaseFailure,
+                                         "写入账单明细失败：line_no 必须按 1、2、3 顺序提供。");
+        }
+        feeLines_.push_back(FeeLineRow{reservationId, line});
+    }
+    return Result<void>::success();
+}
+
+Result<std::vector<t06::FeeLine>> InMemoryUnitOfWork::listFeeLines(std::int64_t reservationId)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<t06::FeeLine> rows;
+    for (const FeeLineRow &row : feeLines_) {
+        if (row.reservationId == reservationId) rows.push_back(row.line);
+    }
+    std::sort(rows.begin(), rows.end(), [](const t06::FeeLine &a, const t06::FeeLine &b) {
+        return a.lineNo < b.lineNo;
+    });
+    return Result<std::vector<t06::FeeLine>>::success(std::move(rows));
+}
+
+Result<std::vector<t06::WorkOrder>> InMemoryUnitOfWork::listWorkOrders()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<t06::WorkOrder> rows = workOrders_;
+    std::sort(rows.begin(), rows.end(), [](const t06::WorkOrder &a, const t06::WorkOrder &b) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        if (a.reportedAt != b.reportedAt) return a.reportedAt < b.reportedAt;
+        return a.id < b.id;
+    });
+    return Result<std::vector<t06::WorkOrder>>::success(std::move(rows));
 }
 
 } // namespace charging::data

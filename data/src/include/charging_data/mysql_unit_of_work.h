@@ -50,6 +50,14 @@ public:
     listActiveReservationsForChargerForUpdate(std::int64_t chargerId) override;
     t06::Result<std::int64_t> insertReservation(const t06::ReservationRecord &record) override;
 
+    t06::Result<t06::ReservationRecord> getReservation(std::int64_t reservationId) override;
+    t06::Result<void> updateReservation(const t06::ReservationRecord &record) override;
+    t06::Result<void> updateChargerState(std::int64_t chargerId, t06::ChargerState state) override;
+    t06::Result<void> insertFeeLines(std::int64_t reservationId,
+                                     const std::vector<t06::FeeLine> &lines) override;
+    t06::Result<std::vector<t06::FeeLine>> listFeeLines(std::int64_t reservationId) override;
+    t06::Result<std::vector<t06::WorkOrder>> listWorkOrders() override;
+
     // 只用于测试/diagnostic：当前是否有未提交的本连接事务。
     bool hasActiveTransaction() const noexcept;
 

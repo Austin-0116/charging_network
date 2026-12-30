@@ -1,0 +1,28 @@
+T06 D3 no-password CTest sweep
+utc=2026-12-30T01:59:39.185Z
+build=fresh temp, removed after verification
+
+Internal ctest changing into directory: C:/Users/AT-austin/AppData/Local/Temp/t06-d3-LsqgTy
+Test project C:/Users/AT-austin/AppData/Local/Temp/t06-d3-LsqgTy
+    Start 1: data_tests
+1/7 Test #1: data_tests .......................   Passed    0.13 sec
+    Start 2: core_tests
+2/7 Test #2: core_tests .......................   Passed    0.01 sec
+    Start 3: charging_data_d2_unit_tests
+3/7 Test #3: charging_data_d2_unit_tests ......   Passed    0.12 sec
+    Start 4: charging_data_d2_mysql_tests
+4/7 Test #4: charging_data_d2_mysql_tests .....***Skipped   0.10 sec
+    Start 5: charging_data_d3_unit_tests
+5/7 Test #5: charging_data_d3_unit_tests ......   Passed    0.12 sec
+    Start 6: charging_data_d3_mysql_tests
+6/7 Test #6: charging_data_d3_mysql_tests .....***Skipped   0.12 sec
+    Start 7: ui_map_tests
+7/7 Test #7: ui_map_tests .....................   Passed    0.32 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Total Test time (real) =   0.93 sec
+
+The following tests did not run:
+	  4 - charging_data_d2_mysql_tests (Skipped)
+	  6 - charging_data_d3_mysql_tests (Skipped)
